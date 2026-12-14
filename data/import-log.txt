@@ -1,8 +1,19 @@
 cwd /home/runner/work/testing/testing
-node v20.20.2
+node v22.23.5
 catalog file albums.jsonl 12318415 bytes
 catalog file artists.jsonl 125906 bytes
 catalog file enrich.jsonl 101 bytes
 catalog file state.json 45697 bytes
 loading sqlite driver…
-exit: 139
+sqlite ok 3.54.1
+import: reading catalog from /home/runner/work/testing/testing/data/catalog
+import: artists loaded 523
+import: albums loaded 7585
+import: enrichment records 1
+artists: 523 -> 523
+albums: 7000 -> 7000
+songs: 82899 -> 82899
+genres: 50
+IMPORT COMPLETE { artists: 523, albums: 7000, songs: 82899, genres: 50 }
+IMPORT OK {"artists":523,"albums":7000,"songs":82899,"genres":50}
+exit: 0
