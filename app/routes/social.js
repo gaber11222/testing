@@ -85,7 +85,8 @@ router.get('/reviews/popular/:period/:unit', (req, res) => {
   const per = 15;
   const total = db.prepare('SELECT COUNT(*) c FROM reviews WHERE is_private=0').get().c;
   const rows = decorateReviews(D.popularReviews({ page, per, period: req.params.period }), req.user && req.user.id);
-  res.render('reviews', { title: 'Popular reviews', rows, page, per, total, heading: 'Popular reviews this ' + req.params.period });
+  const unitLabel = { week: 'week', month: 'month', year: 'year' }[req.params.unit] || 'week';
+  res.render('reviews', { title: 'Popular reviews', rows, page, per, total, heading: 'Popular reviews this ' + unitLabel });
 });
 
 router.get('/activity', (req, res) => {

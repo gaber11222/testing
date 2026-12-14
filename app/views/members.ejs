@@ -10,10 +10,14 @@
     <div class="grid cols-4">
       <% rows.forEach(function (m) { %>
         <div class="panel" style="text-align:center;padding:18px 14px">
-          <% if (m.avatar) { %><img class="avatar lg" style="margin:0 auto 10px" src="<%= m.avatar %>" alt="">
-          <% } else { %><span class="avatar lg" style="margin:0 auto 10px;background:<%= h.colorFor(m.username) %>"><%= h.initials(m.display_name || m.username) %></span><% } %>
-          <a class="member-name" href="/member/<%= m.username %>/"><%= m.display_name || m.username %></a>
-          <div class="member-sub">@<%= m.username %> · <%= m.rated %> ratings</div>
+          <div class="member-card-head">
+            <% if (m.avatar) { %><img class="avatar lg" src="<%= m.avatar %>" alt="">
+            <% } else { %><span class="avatar lg" style="background:<%= h.colorFor(m.username) %>"><%= h.initials(m.display_name || m.username) %></span><% } %>
+            <div class="member-card-names">
+              <a class="member-name" href="/member/<%= m.username %>/"><%= m.display_name || m.username %></a>
+              <div class="member-sub">@<%= m.username %> · <%= m.rated %> ratings</div>
+            </div>
+          </div>
           <% if (user && user.id !== m.id) { %><button class="btn btn-sm btn-outline" style="margin-top:8px" data-follow="<%= m.id %>">Follow</button><% } %>
         </div>
       <% }); %>

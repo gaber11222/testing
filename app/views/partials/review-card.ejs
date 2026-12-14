@@ -21,7 +21,7 @@
         <svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.7-9.5-9A5.4 5.4 0 0 1 12 6a5.4 5.4 0 0 1 9.5 6c-2 4.3-9.5 9-9.5 9z"/></svg>
         <span data-like-count><%= r.like_count || '' %></span> Like
       </button>
-      <a href="/<%= r.username %>/review/<%= r.id %>/" style="color:inherit"><%= r.comment_count || 0 %> comments</a>
+      <a href="/<%= r.username %>/review/<%= r.id %>/" style="color:inherit"><%= r.comment_count || 0 %> <%= (r.comment_count || 0) === 1 ? 'comment' : 'comments' %></a>
     </div>
   </div>
 </div>

@@ -590,3 +590,9 @@ tr .poster, .member-row .poster, .activity-row .poster { flex: 0 0 auto; }
 .panel-link { display: block; padding: 16px 18px; border: 1px solid #26303a; border-radius: 4px; background: #1b232b; color: #fff; transition: border-color .12s, background .12s; }
 .panel-link:hover { border-color: var(--green); background: #1f2830; }
 .panel-link .sidebar-title { color: #fff; }
+
+/* member directory cards: avatar and names share one row so long names wrap */
+.member-card-head { display: flex; align-items: center; gap: 12px; text-align: left; }
+.member-card-head .avatar.lg { margin: 0; flex: 0 0 auto; }
+.member-card-names { min-width: 0; }
+.member-card-names .member-name { display: block; overflow-wrap: anywhere; }
