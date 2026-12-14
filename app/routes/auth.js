@@ -74,12 +74,13 @@ router.post('/settings', auth.requireLogin, (req, res) => {
     title: 'Settings', error: msg, ok: false,
     favArtist: null, favAlbum: null, favSong: null,
   });
-  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('Please enter a valid email address.');
-  const clash = db.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id <> ?').get(email, req.user.id);
+  const addr = String(email || '').trim() || req.user.email;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(addr)) return fail('Please enter a valid email address.');
+  const clash = db.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id <> ?').get(addr, req.user.id);
   if (clash) return fail('That email is already in use by another account.');
   db.prepare(`UPDATE users SET email=?, display_name=?, bio=?, pronoun=?, location=?, website=?, is_private=?
     WHERE id=?`).run(
-    email, display_name || req.user.username, bio || null, pronoun || null,
+    addr, display_name || req.user.username, bio || null, pronoun || null,
     location || null, website || null, is_private ? 1 : 0, req.user.id
   );
   res.redirect('/settings?saved=1');

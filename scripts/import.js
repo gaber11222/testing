@@ -81,6 +81,25 @@ function run() {
       idMap.set(a.id, a.id);
       slugMap.set(key, a.id);
     }
+    /* Derive artist genres from their own albums' genre tags when enrichment
+       has not supplied any (values come straight from the catalog). */
+    const artistGenres = db.prepare(`SELECT a.artist_id, al.genres FROM albums al
+      JOIN (SELECT id, artist_id FROM albums) a ON a.id = al.id
+      WHERE al.genres IS NOT NULL AND al.genres <> '[]'`).all();
+    const tally = new Map();
+    for (const row of artistGenres) {
+      let list = [];
+      try { list = JSON.parse(row.genres) || []; } catch (e) { list = []; }
+      const bag = tally.get(row.artist_id) || new Map();
+      for (const g of list) bag.set(g, (bag.get(g) || 0) + 1);
+      tally.set(row.artist_id, bag);
+    }
+    const setGenres = db.prepare('UPDATE artists SET genres=? WHERE id=?');
+    for (const [artistId, bag] of tally) {
+      const top = [...bag.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0]);
+      setGenres.run(JSON.stringify(top), artistId);
+    }
+
     /* fill any artwork gaps left by earlier runs */
     db.prepare("UPDATE artists SET picture = remote_picture WHERE picture IS NULL AND remote_picture IS NOT NULL").run();
     db.prepare("UPDATE albums SET cover = remote_cover WHERE cover IS NULL AND remote_cover IS NOT NULL").run();

@@ -114,9 +114,9 @@ function seedCommunity() {
 
   /* Work from a popularity-weighted slice of the catalog so a very large
      catalog stays fast while the items people actually see get the ratings. */
-  const artists = db.prepare('SELECT id, name, genres, fans FROM artists ORDER BY fans DESC LIMIT 400').all();
-  const albums = db.prepare('SELECT id, title, artist_id, genres, fans, year, cover FROM albums ORDER BY fans DESC LIMIT 2600').all();
-  const songs = db.prepare('SELECT id, title, artist_id, album_id, popularity, duration FROM songs ORDER BY popularity DESC LIMIT 7000').all();
+  const artists = db.prepare('SELECT id, name, genres, fans FROM artists ORDER BY fans DESC LIMIT 900').all();
+  const albums = db.prepare('SELECT id, title, artist_id, genres, fans, year, cover FROM albums ORDER BY fans DESC LIMIT 4200').all();
+  const songs = db.prepare('SELECT id, title, artist_id, album_id, popularity, duration FROM songs ORDER BY popularity DESC LIMIT 12000').all();
   if (!artists.length || !albums.length) { console.error('catalog is empty — import first'); process.exit(1); }
   console.log('seeding community over', artists.length, 'artists,', albums.length, 'albums,', songs.length, 'songs');
 
@@ -157,7 +157,7 @@ function seedCommunity() {
       ...u,
       harshness: 0.5 + (i % 5) * 0.12,        // higher = harsher
       genreLove: artists[(i * 7) % artists.length].genres,
-      ratingCount: int(30, 72),
+      ratingCount: int(46, 96),
       reviewedItems: new Set(),
     }));
 

@@ -1,9 +1,0 @@
-cwd /home/runner/work/testing/testing
-node v22.23.5
-catalog file albums.jsonl 12318415 bytes
-catalog file artists.jsonl 125906 bytes
-catalog file enrich.jsonl 101 bytes
-catalog file state.json 45697 bytes
-loading sqlite driver…
-sqlite ok 3.54.1
-IMPORT OK {"artists":523,"albums":7000,"songs":82899,"genres":50}

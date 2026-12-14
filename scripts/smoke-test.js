@@ -78,7 +78,11 @@ class Session {
     ['Top albums', '/albums/top-rated/'], ['Top songs', '/songs/top-rated/'], ['Top artists', '/artists/top-rated/'],
     ['Popular songs', '/songs/popular/'], ['Popular artists', '/artists/popular/'],
     ['Search (empty)', '/search'], ['Search q', '/search?q=radiohead'],
+    ['Rankings hub', '/rankings/'],
+    ['Popular albums', '/albums/popular/'],
   ]) await page(name, path);
+  await page('API landing', '/api/', { expect: 302 });
+  await page('Recommendations require sign-in', '/recommendations', { expect: 302 });
   await page('404 page', '/this-page-does-not-exist', { expect: 404 });
 
   /* ---------- pick real catalog entities ---------- */
@@ -227,6 +231,14 @@ class Session {
   const ratingsApi = await req('/api/v1/ratings?type=album');
   check('Public ratings API', ratingsApi.status === 200 && ratingsApi.text.includes('"ratings"'));
   await page('Search typed', '/search?q=the&type=album');
+  const recs = await s.get('/recommendations/');
+  check('Recommendations render for member', recs.status === 200 && !/ReferenceError|is not defined/i.test(recs.text), 'status ' + recs.status);
+  await page('Rankings hub page', '/rankings/');
+  await page('Popular albums ranking', '/albums/popular/');
+  await page('API landing redirects', '/api/', { expect: 302 });
+  await page('API docs alias redirects', '/api-docs', { expect: 302 });
+  const apiDocs = await req('/api/docs');
+  check('API docs render', apiDocs.status === 200 && /api\/v1\/items/.test(apiDocs.text));
   await page('Albums by year', '/albums/year/1997/');
 
   /* sign out + sign back in */

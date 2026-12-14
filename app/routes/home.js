@@ -6,10 +6,11 @@ const h = require('../lib/helpers');
 
 const router = express.Router();
 
-function popularItemsAll(limit = 8) {
+function popularItemsAll(limit = 8, types = null) {
   return db.prepare(`
     SELECT item_type, item_id, COUNT(*) c, AVG(rating) avg_rating FROM ratings
-    GROUP BY item_type, item_id ORDER BY c DESC, avg_rating DESC LIMIT ?`).all(limit).map((r) => {
+    ${types ? `WHERE item_type IN (${types.map(() => '?').join(',')})` : ''}
+    GROUP BY item_type, item_id ORDER BY c DESC, avg_rating DESC LIMIT ?`).all(...(types || []), limit).map((r) => {
     const item = D.getItem(r.item_type, r.item_id);
     if (!item) return null;
     const artist = r.item_type === 'artist' ? null : db.prepare('SELECT name, slug FROM artists WHERE id=?').get(item.artist_id);
@@ -40,12 +41,15 @@ router.get('/', (req, res) => {
 });
 
 function landing(req, res) {
-  const heroItems = popularItemsAll(7);
+  /* The landing shelf shows cover art, so albums lead it. */
+  const heroItems = popularItemsAll(7, ['album']);
   if (heroItems.length < 7) {
-    const extra = db.prepare('SELECT id, title, slug, cover FROM albums ORDER BY fans DESC LIMIT 14').all()
+    const taken = new Set(heroItems.map((x) => String(x.slug)));
+    const extra = db.prepare(`SELECT id, title, slug, cover FROM albums
+      WHERE cover IS NOT NULL ORDER BY fans DESC LIMIT 40`).all()
+      .filter((a) => !taken.has(a.slug))
       .map((a) => ({ item_type: 'album', title: a.title, slug: a.slug, image: a.cover }));
-    const seen = new Set(heroItems.map((x) => x.item_type + x.id));
-    for (const e of extra) { if (heroItems.length >= 7) break; if (!seen.has('album' + e.id)) heroItems.push(e); }
+    for (const e of extra) { if (heroItems.length >= 7) break; heroItems.push(e); }
   }
   const reviews = decorateReviews(D.popularReviews({ per: 6 }), null);
   const lists = D.popularLists({ per: 3 }).map((l) => ({ ...l, covers: D.listPreview(l.id, 4) }));

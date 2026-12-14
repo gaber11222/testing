@@ -27,29 +27,29 @@ jobs:
       - name: Reset database
         run: rm -f data/fielder.db data/fielder.db-shm data/fielder.db-wal
       - name: Import catalog into SQLite
-        run: |
-          set +e
-          node --version
-          node scripts/ci-import.js > data/import-log.txt 2>&1
-          echo "exit: $?" >> data/import-log.txt
-          tail -40 data/import-log.txt
-          exit 0
+        run: node scripts/ci-import.js
       - name: Seed community
-        run: node scripts/seed-community.js > data/seed-log.txt 2>&1; tail -12 data/seed-log.txt
-      - name: Cache artist images
-        run: node scripts/cache-images.js artists
+        run: node scripts/seed-community.js --force
+      - name: Cache artist photos and member avatars
+        run: |
+          node scripts/cache-images.js artists
+          node scripts/cache-images.js avatars
       - name: Cache album covers
         run: node scripts/cache-images.js albums
-      - name: Report
+      - name: Downscale artwork for the repository
         run: |
-          du -sh data/images data/fielder.db
-          node -e "const {db}=require('./app/lib/db');for(const t of ['artists','albums','songs','users','ratings','reviews','diary','lists','genres'])console.log(t, db.prepare('SELECT COUNT(*) c FROM '+t).get().c)"
+          if command -v mogrify >/dev/null; then
+            mogrify -resize 220x220^ -gravity center -extent 220x220 -strip -quality 72 data/images/albums/*.jpg data/images/artists/*.jpg data/images/avatars/*.jpg 2>/dev/null || true
+          fi
+          du -sh data/images
+      - name: Finalise database file
+        run: node scripts/ci-finalize-db.js
       - name: Capture failure log
         if: failure()
         run: |
           git config user.name "FIELDER Catalog"
           git config user.email "catalog@fielder.local"
-          { echo "workflow failure at $(date -u)"; echo "ref: $GITHUB_SHA"; echo '--- import log ---'; tail -60 data/import-log.txt 2>/dev/null || true; echo '--- import report ---'; cat data/import-report.txt 2>/dev/null || true; } > data/last-failure.txt
+          { echo "workflow failure at $(date -u)"; echo "ref: $GITHUB_SHA"; } > data/last-failure.txt
           git add -A data
           git commit -m "ci: failure marker [skip ci]" || true
           git push || true
@@ -57,6 +57,7 @@ jobs:
         run: |
           git config user.name "FIELDER Catalog"
           git config user.email "catalog@fielder.local"
+          rm -f data/fielder.db-shm data/fielder.db-wal data/import-log.txt data/import-report.txt data/seed-log.txt
           git add -A data
           git commit -m "data: assembled catalog db + artwork [skip ci]" || echo none
           for i in 1 2 3; do git pull --rebase -q origin "${{ github.ref_name }}" && git push -q && break || sleep 5; done

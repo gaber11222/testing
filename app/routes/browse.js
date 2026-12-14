@@ -44,6 +44,12 @@ router.get('/artists/popular', (req, res) => {
   res.render('rankings', { title: 'Popular artists', heading: 'Popular artists', type: 'artist', rows, mode: 'popular' });
 });
 
+router.get('/albums/popular', (req, res) => {
+  const rows = ranked('album', 'rating_count DESC, avg_rating DESC', 100)
+    .map((a) => ({ ...a, artist: db.prepare('SELECT name, slug FROM artists WHERE id=?').get(a.artist_id) }));
+  res.render('rankings', { title: 'Popular albums', heading: 'Popular albums', type: 'album', rows, mode: 'popular' });
+});
+
 router.get('/albums/top-rated', (req, res) => {
   const rows = db.prepare(`SELECT a.*, ar.name artist_name,
       (SELECT AVG(rating) FROM ratings r WHERE r.item_type='album' AND r.item_id=a.id) avg_rating,
@@ -69,6 +75,19 @@ router.get('/artists/top-rated', (req, res) => {
   res.render('rankings', { title: 'Top rated artists', heading: 'Top 100 artists', type: 'artist', rows, mode: 'top' });
 });
 
+/* Hub pages keep every documented section reachable from one place. */
+router.get('/rankings', (req, res) => {
+  const sections = [
+    { title: 'Top-rated albums', sub: 'Highest average rating from FIELDER members', href: '/albums/top-rated/' },
+    { title: 'Top-rated songs', sub: 'The best individual tracks right now', href: '/songs/top-rated/' },
+    { title: 'Top-rated artists', sub: 'Artists with the strongest averages', href: '/artists/top-rated/' },
+    { title: 'Popular albums', sub: 'Most rated albums across the site', href: '/albums/popular/' },
+    { title: 'Popular songs', sub: 'Most rated tracks across the site', href: '/songs/popular/' },
+    { title: 'Popular artists', sub: 'Most rated artists across the site', href: '/artists/popular/' },
+  ];
+  res.render('rankings-index', { title: 'Rankings', sections });
+});
+
 router.get('/stats', (req, res) => res.redirect(req.user ? `/member/${req.user.username}/?tab=stats` : '/join'));
 
 router.get('/charts', (req, res) => {
@@ -86,7 +105,7 @@ router.get('/recommendations', (req, res) => {
   const genreCount = {};
   topGenres.forEach((r) => { try { JSON.parse(r.genres || '[]').forEach((g) => (genreCount[g] = (genreCount[g] || 0) + 1)); } catch (e) {} });
   const top = Object.entries(genreCount).sort((a, b) => b[1] - a[1]).slice(0, 4).map((g) => g[0]);
-  const rated = new Set(db.prepare('SELECT item_type || ":" || item_id k FROM ratings WHERE user_id=?').all(req.user.id).map((r) => r.k));
+  const rated = new Set(db.prepare("SELECT item_type || ':' || item_id k FROM ratings WHERE user_id=?").all(req.user.id).map((r) => r.k));
   let albums = [];
   if (top.length) {
     const where = top.map(() => 'a.genres LIKE ?').join(' OR ');

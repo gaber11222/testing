@@ -7,3 +7,9 @@ app/public/files/
 data/images/tmp/
 data/fielder.db-shm
 data/fielder.db-wal
+
+.preview/
+node_modules/
+data/seed-log.txt
+data/import-log.txt
+data/import-report.txt

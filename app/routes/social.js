@@ -21,7 +21,7 @@ router.post('/:slug/review', auth.requireLogin, (req, res, next) => {
   if (!body) return res.redirect(D.itemUrl(itemType, item) + '?error=empty');
   const existing = db.prepare('SELECT id FROM reviews WHERE user_id=? AND item_type=? AND item_id=?').get(req.user.id, itemType, item.id);
   if (existing) {
-    db.prepare('UPDATE reviews SET body=?, contains_spoilers=?, is_private=?, updated_at=datetime("now") WHERE id=?')
+    db.prepare("UPDATE reviews SET body=?, contains_spoilers=?, is_private=?, updated_at=datetime('now') WHERE id=?")
       .run(body, req.body.contains_spoilers ? 1 : 0, req.body.is_private ? 1 : 0, existing.id);
     D.logActivity(req.user.id, 'updated a review of', itemType, item.id, existing.id);
   } else {
@@ -102,9 +102,9 @@ router.post('/follow/:username', auth.requireLogin, (req, res) => {
   if (exists) db.prepare('DELETE FROM follows WHERE follower_id=? AND following_id=?').run(req.user.id, target.id);
   else {
     db.prepare('INSERT INTO follows (follower_id, following_id) VALUES (?,?)').run(req.user.id, target.id);
-    D.logActivity(req.user.id, 'followed', null, null);
+    D.logActivity(req.user.id, 'followed a member', 'member', target.id);
   }
-  res.redirect('back');
+  res.redirect(req.get('Referrer') || '/members/');
 });
 
 module.exports = router;

@@ -60,11 +60,14 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: node scripts/catalog/fetch.js enrich
-        env: { ENRICH_LIMIT: '520' }
+        env: { ENRICH_LIMIT: '900' }
+      - name: Queue database rebuild
+        run: |
+          date -u > data/trigger-build.txt
       - name: Commit
         run: |
           git config user.name "FIELDER Catalog"
           git config user.email "catalog@fielder.local"
-          git add -A data/catalog
+          git add -A data/catalog data/trigger-build.txt
           git commit -m "data: mb+wiki enrichment [skip ci]" || echo none
           for i in 1 2 3; do git pull --rebase -q origin "${{ github.ref_name }}" && git push -q && break || sleep 5; done

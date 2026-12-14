@@ -159,7 +159,7 @@ router.get('/album/:slug/reviews', (req, res, next) => {
   });
 });
 
-router.get('/albums/popular', (req, res) => res.redirect('/albums?sort=rating'));
+
 router.get('/albums/year/:year', (req, res) => {
   const year = parseInt(req.params.year, 10);
   const page = Math.max(1, parseInt(req.query.page || '1', 10));

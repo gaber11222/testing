@@ -118,6 +118,8 @@ router.post('/api/favorite', auth.requireLogin, (req, res) => {
 router.get('/api/docs', (req, res) => {
   res.render('api-docs', { title: 'API' });
 });
+router.get('/api', (req, res) => res.redirect('/api/docs'));
+router.get('/api-docs', (req, res) => res.redirect('/api/docs'));
 
 router.get('/api/v1/items', (req, res) => {
   const type = req.query.type || 'album';

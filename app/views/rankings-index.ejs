@@ -1,0 +1,16 @@
+<%- include('partials/header') %>
+<div class="container">
+  <div class="page-head">
+    <h1>Rankings</h1>
+    <p class="muted">What FIELDER members rate highest, and what they are listening to most.</p>
+  </div>
+  <div class="grid cols-3" style="margin-top:18px">
+    <% sections.forEach(function (s) { %>
+      <a class="panel-link" href="<%= s.href %>">
+        <div class="sidebar-title" style="margin:0 0 6px"><%= s.title %></div>
+        <p class="small muted" style="margin:0"><%= s.sub %></p>
+      </a>
+    <% }); %>
+  </div>
+</div>
+<%- include('partials/footer') %>

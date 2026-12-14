@@ -1,11 +1,11 @@
 /* FIELDER — dark, green-accented music social network.
    Visual system modelled on Letterboxd's dark theme. */
-@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/inter-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/inter-latin-500-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('/fonts/inter-latin-600-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Inter'; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/inter-latin-700-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Inter'; font-style: normal; font-weight: 800; font-display: swap; src: url('/fonts/inter-latin-800-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Inter'; font-style: italic; font-weight: 400; font-display: swap; src: url('/fonts/inter-latin-400-italic.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('/static/fonts/inter-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap; src: url('/static/fonts/inter-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('/static/fonts/inter-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 700; font-display: swap; src: url('/static/fonts/inter-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 800; font-display: swap; src: url('/static/fonts/inter-latin-800-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: italic; font-weight: 400; font-display: swap; src: url('/static/fonts/inter-latin-400-italic.woff2') format('woff2'); }
 
 :root {
   --bg: #14181c;
@@ -573,3 +573,20 @@ tr .poster, .member-row .poster, .activity-row .poster { flex: 0 0 auto; }
 .grid > * { min-width: 0; }
 .cols > *, .cols-left > * { min-width: 0; }
 .card-meta .card-title { min-height: 32px; }
+
+/* Landing hero shelf: covers only, evenly sized, Letterboxd-style. */
+.landing .hero-strip.hero-shelf { display: grid; grid-template-columns: repeat(7, 1fr); gap: 14px; margin-top: 34px; }
+.landing .hero-strip.hero-shelf .poster { border-radius: 3px; }
+.landing .stats-strip { gap: 44px; margin-top: 34px; }
+.landing .stats-strip b { font-size: 22px; letter-spacing: -0.01em; }
+.landing .stats-strip div { font-size: 12.5px; }
+@media (max-width: 1000px) {
+  .landing .hero-shelf { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .landing .hero-shelf .poster:nth-child(n+5) { display: none; }
+  .landing .stats-strip { gap: 24px; }
+}
+
+/* hub cards used by /rankings */
+.panel-link { display: block; padding: 16px 18px; border: 1px solid #26303a; border-radius: 4px; background: #1b232b; color: #fff; transition: border-color .12s, background .12s; }
+.panel-link:hover { border-color: var(--green); background: #1f2830; }
+.panel-link .sidebar-title { color: #fff; }

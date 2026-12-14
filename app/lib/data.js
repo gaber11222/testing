@@ -179,11 +179,13 @@ function feed({ userIds = null, limit = 30, offset = 0, includePrivate = false }
         WHEN 'song' THEN (SELECT title FROM songs WHERE id=a.item_id)
         WHEN 'album' THEN (SELECT title FROM albums WHERE id=a.item_id)
         WHEN 'artist' THEN (SELECT name FROM artists WHERE id=a.item_id)
+        WHEN 'member' THEN (SELECT display_name FROM users WHERE id=a.item_id)
       END AS item_title,
       CASE a.item_type
         WHEN 'song' THEN (SELECT slug FROM songs WHERE id=a.item_id)
         WHEN 'album' THEN (SELECT slug FROM albums WHERE id=a.item_id)
         WHEN 'artist' THEN (SELECT slug FROM artists WHERE id=a.item_id)
+        WHEN 'member' THEN (SELECT username FROM users WHERE id=a.item_id)
       END AS item_slug,
       (SELECT rating FROM ratings r WHERE r.user_id=a.user_id AND r.item_type=a.item_type AND r.item_id=a.item_id) AS rating
     FROM activity a JOIN users u ON u.id=a.user_id
