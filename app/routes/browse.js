@@ -16,7 +16,7 @@ function ranked(type, order, limit = 50) {
 
 router.get('/popular', (req, res) => {
   const week = db.prepare(`SELECT item_type, item_id, COUNT(*) c, AVG(rating) avg_rating FROM ratings
-    WHERE created_at >= datetime('now','-7 days') GROUP BY item_type, item_id ORDER BY c DESC LIMIT 24`).all();
+    GROUP BY item_type, item_id HAVING COUNT(*) > 1 ORDER BY c DESC, avg_rating DESC LIMIT 24`).all();
   const items = week.map((r) => {
     const it = D.getItem(r.item_type, r.item_id);
     return it ? { item_type: r.item_type, title: it.title || it.name, slug: it.slug, image: it.image, avg_rating: r.avg_rating, rating_count: r.c } : null;

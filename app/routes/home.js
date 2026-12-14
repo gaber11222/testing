@@ -10,7 +10,9 @@ function popularItemsAll(limit = 8, types = null) {
   return db.prepare(`
     SELECT item_type, item_id, COUNT(*) c, AVG(rating) avg_rating FROM ratings
     ${types ? `WHERE item_type IN (${types.map(() => '?').join(',')})` : ''}
-    GROUP BY item_type, item_id ORDER BY c DESC, avg_rating DESC LIMIT ?`).all(...(types || []), limit).map((r) => {
+    GROUP BY item_type, item_id
+    HAVING COUNT(*) > 1
+    ORDER BY c DESC, avg_rating DESC LIMIT ?`).all(...(types || []), limit).map((r) => {
     const item = D.getItem(r.item_type, r.item_id);
     if (!item) return null;
     const artist = r.item_type === 'artist' ? null : db.prepare('SELECT name, slug FROM artists WHERE id=?').get(item.artist_id);
