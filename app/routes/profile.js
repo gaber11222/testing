@@ -61,8 +61,10 @@ router.get('/member/:username', (req, res, next) => {
       .all(user.id, p.isSelf ? 1 : 0), req.user && req.user.id);
   }
   if (tab === 'lists' || tab === 'overview') {
-    data.lists = db.prepare(`SELECT l.*, (SELECT COUNT(*) FROM list_items li WHERE li.list_id=l.id) item_count
-      FROM lists l WHERE l.user_id=? ${p.isSelf ? '' : 'AND l.is_private=0'} ORDER BY l.updated_at DESC`).all(user.id)
+    data.lists = db.prepare(`SELECT l.*, u.username, u.display_name,
+        (SELECT COUNT(*) FROM list_items li WHERE li.list_id=l.id) item_count
+      FROM lists l JOIN users u ON u.id=l.user_id
+      WHERE l.user_id=? ${p.isSelf ? '' : 'AND l.is_private=0'} ORDER BY l.updated_at DESC`).all(user.id)
       .map((l) => ({ ...l, covers: D.listPreview(l.id, 4) }));
   }
   if (tab === 'watchlist') data.watchlist = D.watchlistFor(user.id);

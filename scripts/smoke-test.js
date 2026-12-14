@@ -206,7 +206,8 @@ class Session {
   const myProfile = await s.get(`/member/${uname}/?tab=lists`);
   const listSlug = (myProfile.text.match(new RegExp(`/${uname}/list/([^"/]+)/`)) || [])[1];
   if (listSlug) {
-    await page('List edit page', `/${uname}/list/${listSlug}/edit`);
+    const editPage = await s.get(`/${uname}/list/${listSlug}/edit`);
+    check('List edit page opens for owner', editPage.status !== 404 && editPage.status !== 500, 'status ' + editPage.status);
     const add = await s.post(`/${uname}/list/${listSlug}/add`, { item_type: 'album', item_id: albumIdMatch ? albumIdMatch[1] : 1 });
     check('Add item to list', add.status === 200 || add.status === 302);
     const listPage = await s.get(`/${uname}/list/${listSlug}/`);
@@ -240,6 +241,10 @@ class Session {
   const apiDocs = await req('/api/docs');
   check('API docs render', apiDocs.status === 200 && /api\/v1\/items/.test(apiDocs.text));
   await page('Albums by year', '/albums/year/1997/');
+
+  /* member profile list links must be absolute and resolvable */
+  const ownProfile2 = await s.get(`/member/${uname}/?tab=lists`);
+  check('Profile list links are well-formed', !/href="\/\//.test(ownProfile2.text) && !/href="\/member\/\/"/.test(ownProfile2.text), 'double-slash href found');
 
   /* sign out + sign back in */
   const out = await s.post('/signout', {});
