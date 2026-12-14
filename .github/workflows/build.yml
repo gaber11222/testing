@@ -29,7 +29,7 @@ jobs:
       - name: Show import report
         run: cat data/import-report.txt || true
       - name: Seed community
-        run: node scripts/seed-community.js
+        run: node scripts/seed-community.js 2>&1 | tee seed.log || (cp seed.log data/seed-error.txt && false)
       - name: Cache artist images
         run: node scripts/cache-images.js artists
       - name: Cache album covers
@@ -43,7 +43,7 @@ jobs:
         run: |
           git config user.name "FIELDER Catalog"
           git config user.email "catalog@fielder.local"
-          { echo "workflow failure at $(date -u)"; echo "ref: $GITHUB_SHA"; } > data/last-failure.txt
+          { echo "workflow failure at $(date -u)"; echo "ref: $GITHUB_SHA"; echo '--- import report ---'; cat data/import-report.txt 2>/dev/null || true; echo '--- seed log ---'; tail -30 seed.log 2>/dev/null || true; } > data/last-failure.txt
           git add -A data
           git commit -m "ci: failure marker [skip ci]" || true
           git push || true
