@@ -2,7 +2,7 @@
   "name": "fielder",
   "version": "1.0.0",
   "private": true,
-  "description": "FIELDER — a social music diary for songs, albums and artists",
+  "description": "FIELDER \u2014 a social music diary for songs, albums and artists",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -22,8 +22,5 @@
     "express": "^4.22.3",
     "multer": "^2.5.0"
   },
-  "devDependencies": {
-    "@sparticuz/chromium": "^158.0.1",
-    "puppeteer": "^26.1.0"
-  }
+  "devDependencies": {}
 }

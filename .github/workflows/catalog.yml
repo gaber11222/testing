@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.ref_name }}" }
       - uses: actions/setup-node@v4
-        with: { node-version: '20' }
+        with: { node-version: '22' }
       - run: node scripts/catalog/fetch.js artists
         env: { MAX_ARTISTS: '520' }
       - name: Commit
@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.ref_name }}" }
       - uses: actions/setup-node@v4
-        with: { node-version: '20' }
+        with: { node-version: '22' }
       - run: node scripts/catalog/fetch.js albums
         env: { MAX_ALBUMS_PER_ARTIST: '16' }
       - name: Commit
@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.ref_name }}" }
       - uses: actions/setup-node@v4
-        with: { node-version: '20' }
+        with: { node-version: '22' }
       - run: node scripts/catalog/fetch.js enrich
         env: { ENRICH_LIMIT: '520' }
       - name: Commit
