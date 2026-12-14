@@ -165,6 +165,7 @@ const runImport = (env) => runAsync('scripts/import.js', [], env);
     EXPAND_MB_COUNTRIES: '2',
     EXPAND_CHARTS: '2',
     EXPAND_DEEZER_GENRES: '1',
+    EXPAND_WRITE_PROBE: '0',
   };
   let ok = true;
   const check = (name, cond, extra = '') => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + name + (extra ? ' — ' + extra : '')); if (!cond) ok = false; };
@@ -200,8 +201,12 @@ const runImport = (env) => runAsync('scripts/import.js', [], env);
     check('enrich carries aliases and country', enrich.some((e) => e.aliases && e.aliases.length > 0 && e.country === 'EG'));
 
     /* --- import into a scratch database --- */
-    const scratch = path.join(os.tmpdir(), 'fielder-mock-' + Date.now() + '.db');
+    const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fielder-mock-'));
+    const scratch = path.join(scratchDir, 'fielder.db');
     fs.copyFileSync(path.join(__dirname, '..', '..', 'data', 'fielder.db'), scratch);
+    /* the importer writes data/import-stats.json — preserve the committed copy */
+    const statsPath = path.join(__dirname, '..', '..', 'data', 'import-stats.json');
+    const statsBefore = fs.existsSync(statsPath) ? fs.readFileSync(statsPath) : null;
     const env = { ...process.env, FIELDER_DB: scratch };
     const imp1 = await runImport(env);
     const line1 = imp1.split('\n').find((l) => l.startsWith('import report:')) || '';
@@ -232,7 +237,8 @@ const runImport = (env) => runAsync('scripts/import.js', [], env);
     const ext = db.prepare("SELECT count(*) c FROM external_ids WHERE source='isrc'").get().c;
     check('isrc registry populated', ext >= 1);
     db.close();
-    fs.unlinkSync(scratch);
+    if (statsBefore != null) fs.writeFileSync(statsPath, statsBefore); else fs.rmSync(statsPath, { force: true });
+    fs.rmSync(scratchDir, { recursive: true, force: true });
   } catch (e) {
     console.error('TEST ERROR', e.stdout || e.message);
     ok = false;

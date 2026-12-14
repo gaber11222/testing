@@ -156,8 +156,10 @@ async function phaseProbe() {
   if (P.spotify.enabled()) await probe('spotify.search', () => P.spotify.search('Fairuz', 'artist', 2));
   await probe('listenbrainz', () => P.listenbrainz.topRecordingsForArtist('b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d', 2));
   console.log(JSON.stringify(results, null, 2));
-  ensureDir(path.join(process.cwd(), 'data'));
-  fs.writeFileSync(path.join(process.cwd(), 'data', 'provider-probe.json'), JSON.stringify(results, null, 2) + '\n');
+  if (process.env.EXPAND_WRITE_PROBE !== '0') {
+    ensureDir(path.join(process.cwd(), 'data'));
+    fs.writeFileSync(path.join(process.cwd(), 'data', 'provider-probe.json'), JSON.stringify(results, null, 2) + '\n');
+  }
 }
 
 /* ---------------- discover ---------------- */
