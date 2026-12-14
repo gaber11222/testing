@@ -42,11 +42,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPAND_LIMIT: ${{ github.event.inputs.artists || '300' }}
-  EXPAND_ALBUMS_PER_ARTIST: ${{ github.event.inputs.albums_per_artist || '10' }}
-  EXPAND_MAX_TERMS: ${{ github.event.inputs.terms || '120' }}
-  EXPAND_MB_COUNTRIES: ${{ github.event.inputs.countries || '14' }}
-  EXPAND_CHARTS: ${{ github.event.inputs.charts || '24' }}
+  EXPAND_LIMIT: ${{ github.event.inputs.artists || '' }}
+  EXPAND_ALBUMS_PER_ARTIST: ${{ github.event.inputs.albums_per_artist || '' }}
+  EXPAND_MAX_TERMS: ${{ github.event.inputs.terms || '' }}
+  EXPAND_MB_COUNTRIES: ${{ github.event.inputs.countries || '' }}
+  EXPAND_CHARTS: ${{ github.event.inputs.charts || '' }}
 
 jobs:
   expand:
@@ -60,6 +60,21 @@ jobs:
       - name: Install app dependencies
         run: |
           if [ -f app/package-lock.json ]; then npm ci --prefix app --ignore-scripts; else npm install --prefix app --ignore-scripts; fi
+      - name: Resolve run parameters
+        run: |
+          # defaults live in data/catalog/expansion-config.json so a push-triggered
+          # run is bounded; workflow_dispatch inputs override them
+          node -e "
+            const fs=require('fs');
+            let cfg={};
+            try { cfg=JSON.parse(fs.readFileSync('data/catalog/expansion-config.json','utf8')); } catch(e){}
+            const defs={artists:120,albums_per_artist:8,terms:60,countries:6,charts:10};
+            for (const [k,v] of Object.entries(defs)) {
+              const cur=process.env['EXPAND_'+({artists:'LIMIT',albums_per_artist:'ALBUMS_PER_ARTIST',terms:'MAX_TERMS',countries:'MB_COUNTRIES',charts:'CHARTS'}[k])];
+              const val=cur || (cfg[k] != null ? cfg[k] : v);
+              fs.appendFileSync(process.env.GITHUB_ENV, 'EXPAND_'+({artists:'LIMIT',albums_per_artist:'ALBUMS_PER_ARTIST',terms:'MAX_TERMS',countries:'MB_COUNTRIES',charts:'CHARTS'}[k])+'='+val+'\n');
+            }
+          "
       - name: Probe providers
         run: node scripts/catalog/expand.js probe
       - name: Discover artists
