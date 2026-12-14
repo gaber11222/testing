@@ -12,6 +12,7 @@ const MODE = process.argv[2] || 'artists';
 const MAX_ARTISTS = Number(process.env.MAX_ARTISTS || 520);
 const MAX_ALBUMS_PER_ARTIST = Number(process.env.MAX_ALBUMS_PER_ARTIST || 16);
 const RELATED_PER_ARTIST = Number(process.env.RELATED_PER_ARTIST || 4);
+const MAX_ALBUMS_TOTAL = Number(process.env.MAX_ALBUMS_TOTAL || 3000);
 
 const FILES = {
   artists: path.join(OUT, 'artists.jsonl'),
@@ -133,6 +134,7 @@ async function phaseAlbums() {
 
     for (const item of picks) {
       if (writer.has(item.id)) continue;
+      if (count >= MAX_ALBUMS_TOTAL) break;
       const album = await dz.get('/album/' + item.id);
       if (!album || !album.tracks) continue;
       const tracks = (album.tracks.data || []).map((t) => {
@@ -170,7 +172,8 @@ async function phaseAlbums() {
       count++;
     }
     albumDone.add(String(artist.id));
-    if (count % 50 === 0) { state.albumDone = [...albumDone]; saveState(state); }
+    state.albumDone = [...albumDone];
+    saveState(state);
   });
   writer.close();
   state.albumDone = [...albumDone];
