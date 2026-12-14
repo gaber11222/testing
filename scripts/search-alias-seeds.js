@@ -22,7 +22,6 @@ const GROUPS = [
   ['ماجدة الرومي', 'Majida El Roumi', 'Magida El Roumi', 'Majida al Roumi'],
   ['نجاة الصغيرة', 'Nagat Al Saghira', 'Nagat El Saghira', 'Najaat'],
   ['وردة', 'Warda', 'Warda Al-Jazairia', 'Warda El Jazairia'],
-  ['صباح', 'Sabah', 'Sabah Fakhri'],
   ['صباح فخري', 'Sabah Fakhri'],
   ['وديع الصافي', 'Wadih El Safi', 'Wadie El Safi'],
   ['زياد الرحباني', 'Ziad Rahbani', 'Ziad Al Rahbani'],
@@ -124,8 +123,7 @@ const GROUPS = [
   ['Tyler the Creator', 'Tyler, The Creator', 'Tyler, the Creator'],
   ['A Tribe Called Quest', 'ATCQ'],
   ['Wu Tang Clan', 'Wu-Tang Clan', 'Wu Tang'],
-  ['MF DOOM', 'MF Doom', 'Madvillain', 'DOOM', 'Metal Fingers'],
-  ['Madvillain', 'Madvillainy'],
+  ['MF DOOM', 'MF Doom', 'DOOM', 'Metal Fingers'],
   ['Outkast', 'OutKast'],
   ['Lauryn Hill', 'Ms. Lauryn Hill'],
   ['The Notorious B.I.G.', 'Notorious B.I.G.', 'Biggie Smalls', 'Biggie', 'Christopher Wallace'],
@@ -193,12 +191,11 @@ const GROUPS = [
   ['Thelonious Monk', 'Monk'],
   ['Herbie Hancock', 'Herbie'],
   ['Kamasi Washington', 'Kamasi'],
-  ['Sun Ra', 'Sun Ra Arkestra', 'Herman Blount'],
+  ['Sun Ra', 'Herman Blount'],
   ['Alice Coltrane', 'Turiyasangitananda'],
   ['Pharoah Sanders', 'Pharaoh Sanders'],
   ['Fela Kuti', 'Fela', 'Fela Anikulapo Kuti'],
-  ['Bob Marley', 'Bob Marley & The Wailers', 'The Wailers'],
-  ['The Wailers', 'Bob Marley & The Wailers'],
+  ['Bob Marley', 'Bob Marley & The Wailers', 'Bob Marley and the Wailers'],
   ['Cesária Évora', 'Cesaria Evora', 'Cesária Evora'],
   ['Cesaria Evora', 'Cesária Évora'],
   ['Astor Piazzolla', 'Piazzolla'],
@@ -229,6 +226,43 @@ const GROUPS = [
   ['Blue Monday', 'Blue Monday (Single)', 'Blue Monday 88'],
 ];
 
+/* Folded-name equivalence classes: every folded form in a group maps to the
+ * same class id.  Used by the importer and the duplicate repair so an artist
+ * imported under an Arabic name and one under its Latin transliteration
+ * (أم كلثوم / Umm Kulthum) resolve to the same row instead of duplicating.
+ * Multi-word groups are only trusted when the whole folded name matches — a
+ * short shared token ("Sabah" in "Sabah Fakhri") does not merge. */
+let _equiv = null;
+let _foldFn = null;
+function equivalence() {
+  if (_equiv) return _equiv;
+  if (!_foldFn) _foldFn = require('../app/lib/normalize').fold;
+  const fold = _foldFn;
+  const nameToClass = new Map();
+  const classMembers = [];
+  for (const group of GROUPS) {
+    const forms = group.flatMap((g) => String(g).split('|')).map((x) => x.trim()).filter(Boolean);
+    const folded = [...new Set(forms.map(fold).map((f) => f.replace(/ /g, '')).filter((f) => f.length >= 4))];
+    if (folded.length < 2) continue;
+    let cls = null;
+    for (const f of folded) if (nameToClass.has(f)) { cls = nameToClass.get(f); break; }
+    if (cls == null) { cls = classMembers.length; classMembers.push(new Set()); }
+    for (const f of folded) { if (!nameToClass.has(f)) nameToClass.set(f, cls); classMembers[cls].add(f); }
+  }
+  _equiv = { nameToClass, classMembers };
+  return _equiv;
+}
+function equivalenceClass(foldedName) {
+  const { nameToClass } = equivalence();
+  const k = String(foldedName || '').replace(/ /g, '');
+  return k && nameToClass.has(k) ? nameToClass.get(k) : null;
+}
+function equivalentNames(foldedName) {
+  const cls = equivalenceClass(foldedName);
+  if (cls == null) return [String(foldedName || '').replace(/ /g, '')];
+  return [...equivalence().classMembers[cls]];
+}
+
 function seedAliases(search, db) {
   search.ensureSchema && search.ensureSchema();
   const ins = db.prepare('INSERT OR IGNORE INTO search_alias(term, canon, kind) VALUES (?,?,?)');
@@ -251,4 +285,4 @@ function seedAliases(search, db) {
   return n;
 }
 
-module.exports = { GROUPS, seedAliases };
+module.exports = { GROUPS, seedAliases, equivalence, equivalenceClass, equivalentNames };

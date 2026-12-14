@@ -21,6 +21,7 @@ const { db, DATA_DIR } = require('../app/lib/db');
 const { canonicalGenre } = require('../app/lib/genres');
 const { fold } = require('../app/lib/normalize');
 const dedup = require('../app/lib/dedup');
+const aliasSeeds = require('./search-alias-seeds');
 
 const CAT = path.join(DATA_DIR, 'catalog');
 const EXPANSION = path.join(CAT, 'expansion');
@@ -107,16 +108,27 @@ class DedupIndex {
     this.songByIsrc = new Map();
     this.songByArtistKey = new Map(); // artistId:dedupKey(title) → [{id, album_id, ...}]
     this.artistAliasKey = new Map();  // aliases table: norm → artist id
+    this.artistEquivKey = new Map();  // curated transliteration/spelling equivalence → artist id
   }
 }
 
 function artistDedupKey(name) { return dedup.artistKey(name); }
+
+/* Register every curated spelling/transliteration variant of a stored artist
+   name so later records under another script or spelling resolve to the same
+   row (أم كلثوم ↔ Umm Kulthum, Mohamed Abdel Wahab ↔ محمد عبد الوهاب). */
+function registerEquiv(ix, name, id) {
+  for (const eq of aliasSeeds.equivalentNames(fold(name))) {
+    if (eq && !ix.artistEquivKey.has(eq)) ix.artistEquivKey.set(eq, id);
+  }
+}
 
 function buildIndex() {
   const ix = new DedupIndex();
   for (const a of db.prepare('SELECT id, name, mbid FROM artists').all()) {
     ix.artistByKey.set(artistDedupKey(a.name), a.id);
     if (a.mbid) ix.artistByMbid.set(a.mbid, a.id);
+    registerEquiv(ix, a.name, a.id);
   }
   /* aliases registered in the aliases table resolve to their entity too */
   try {
@@ -177,6 +189,7 @@ function findArtist(ix, rec, ex) {
   const k = artistDedupKey(rec.name);
   if (k) {
     if (ix.artistByKey.has(k)) return { id: ix.artistByKey.get(k), via: 'key' };
+    if (ix.artistEquivKey.has(k)) return { id: ix.artistEquivKey.get(k), via: 'key' };
     if (ix.artistAliasKey.has(k)) return { id: ix.artistAliasKey.get(k), via: 'alias' };
   }
   return null;
@@ -185,17 +198,26 @@ function findArtist(ix, rec, ex) {
 /* Find an existing album for a known artist.  Order: external ids → mbid/upc →
  * normalised key → fuzzy title match. */
 function findAlbum(ix, artistId, rec, ex) {
-  if (ex && ex.deezer != null && ix.ext.album.has('deezer:' + ex.deezer)) return { row: albumRow(ix.ext.album.get('deezer:' + ex.deezer)), via: 'external' };
-  if (ex && ex.musicbrainz && ix.ext.album.has('musicbrainz:' + ex.musicbrainz)) return { row: albumRow(ix.ext.album.get('musicbrainz:' + ex.musicbrainz)), via: 'external' };
-  if (ex && ex.spotify && ix.ext.album.has('spotify:' + ex.spotify)) return { row: albumRow(ix.ext.album.get('spotify:' + ex.spotify)), via: 'external' };
-  if (ex && ex.itunes && ix.ext.album.has('itunes:' + ex.itunes)) return { row: albumRow(ix.ext.album.get('itunes:' + ex.itunes)), via: 'external' };
+  /* a registry row can outlive its album (e.g. empty-album pruning): only trust
+     hits that still resolve to a row */
+  const byExt = (key) => {
+    if (!ix.ext.album.has(key)) return null;
+    const id = ix.ext.album.get(key);
+    const row = albumRow(id);
+    if (!row) { ix.ext.album.delete(key); return null; }
+    return { row, via: 'external' };
+  };
+  if (ex && ex.deezer != null) { const h = byExt('deezer:' + ex.deezer); if (h) return h; }
+  if (ex && ex.musicbrainz) { const h = byExt('musicbrainz:' + ex.musicbrainz); if (h) return h; }
+  if (ex && ex.spotify) { const h = byExt('spotify:' + ex.spotify); if (h) return h; }
+  if (ex && ex.itunes) { const h = byExt('itunes:' + ex.itunes); if (h) return h; }
   if (rec.mbid) {
-    if (ix.ext.album.has('musicbrainz:' + rec.mbid)) return { row: albumRow(ix.ext.album.get('musicbrainz:' + rec.mbid)), via: 'external' };
+    const h = byExt('musicbrainz:' + rec.mbid); if (h) return h;
     if (ix.albumByMbid.has(rec.mbid)) return { row: ix.albumByMbid.get(rec.mbid), via: 'mbid' };
   }
   if (rec.upc) {
     const u = String(rec.upc);
-    if (ix.ext.album.has('upc:' + u)) return { row: albumRow(ix.ext.album.get('upc:' + u)), via: 'external' };
+    const h = byExt('upc:' + u); if (h) return h;
     if (ix.albumByUpc.has(u)) return { row: ix.albumByUpc.get(u), via: 'upc' };
   }
   const k = dedup.key(rec.title);
@@ -490,11 +512,17 @@ function run(opts = {}) {
         if (hit.via === 'external') c.duplicates.external++; else if (hit.via === 'key' || hit.via === 'alias') c.duplicates.key++; else if (hit.via === 'fuzzy') c.duplicates.fuzzy++;
         if (a.id != null) artistIdMap.set(String(a.id), hit.id);
         if (ex.deezer != null) artistIdMap.set('dz:' + ex.deezer, hit.id);
+        /* an alternate script/spelling that resolved to this artist becomes an
+           alias so both forms stay searchable and shown */
+        if (a.name && fold(a.name) !== fold(atRow.name)) {
+          db.prepare('INSERT OR IGNORE INTO aliases (entity_type, entity_id, alias, norm, source) VALUES (?,?,?,?,?)').run('artist', hit.id, String(a.name), fold(a.name), 'import');
+        }
         if (Array.isArray(eExt.aliases)) for (const al of eExt.aliases) db.prepare('INSERT OR IGNORE INTO aliases(entity_type, entity_id, alias, norm, source) VALUES (?,?,?,?,?)').run('artist', hit.id, String(al), fold(al), 'musicbrainz');
         dedup.registerAll(db, 'artist', hit.id, { musicbrainz: payload.mbid, spotify: ex.spotify, itunes: ex.itunes, itunes_artist: ex.itunes_artist, anghami: ex.anghami, wikidata: ex.wikidata });
         for (const kk of ['deezer', 'musicbrainz', 'spotify', 'itunes', 'anghami']) if (ex[kk]) ix.ext.artist.set(kk + ':' + ex[kk], hit.id);
         if (payload.mbid) ix.artistByMbid.set(payload.mbid, hit.id);
         ix.artistByKey.set(artistDedupKey(atRow.name), hit.id);
+        registerEquiv(ix, atRow.name, hit.id);
         continue;
       }
       const preferred = ex.deezer != null ? ex.deezer : (item.isBase ? a.id : null);
@@ -514,6 +542,7 @@ function run(opts = {}) {
       if (Array.isArray(eExt.aliases)) for (const al of eExt.aliases) db.prepare('INSERT OR IGNORE INTO aliases(entity_type, entity_id, alias, norm, source) VALUES (?,?,?,?,?)').run('artist', id, String(al), fold(al), 'musicbrainz');
       dedup.registerAll(db, 'artist', id, { musicbrainz: payload.mbid, spotify: ex.spotify, itunes: ex.itunes, itunes_artist: ex.itunes_artist, anghami: ex.anghami, wikidata: ex.wikidata });
       ix.artistByKey.set(artistDedupKey(payload.name), id);
+      registerEquiv(ix, payload.name, id);
       if (payload.mbid) ix.artistByMbid.set(payload.mbid, id);
       for (const kk of ['deezer', 'musicbrainz', 'spotify', 'itunes', 'anghami']) if (ex[kk]) ix.ext.artist.set(kk + ':' + ex[kk], id);
     }
@@ -558,6 +587,10 @@ function run(opts = {}) {
       const al = item.raw;
       const ex = item.ex || {};
       if (!al || !al.title) continue;
+      /* An album without a tracklist is an empty shell (e.g. a MusicBrainz
+         release-group fetched before tracks were available): the catalog
+         only stores releases with real tracks. */
+      if (!item.isBase && (!Array.isArray(al.tracks) || al.tracks.length === 0)) { c.albums.skipped++; continue; }
       c.sourceRecords.albums++;
 
       /* resolve artist: expansion records carry artist_name (+ ext.artist_deezer) */

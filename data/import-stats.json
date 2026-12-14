@@ -18,29 +18,29 @@
     "merged": 0
   },
   "duplicates": {
-    "external": 7744,
+    "external": 7696,
     "key": 83398,
     "fuzzy": 0
   },
   "sourceRecords": {
     "artists": 643,
-    "albums": 7705,
+    "albums": 7657,
     "songs": 83657
   },
   "totals": {
-    "artists": 643,
-    "albums": 7126,
+    "artists": 619,
+    "albums": 7080,
     "songs": 83443,
     "genres": 15
   },
   "index": {
     "song": 83443,
-    "album": 7126,
-    "artist": 643,
+    "album": 7080,
+    "artist": 619,
     "label": 1112,
     "genre": 15,
-    "aliases": 912,
+    "aliases": 888,
     "vocab": 31555
   },
-  "durationMs": 5812
+  "durationMs": 5745
 }

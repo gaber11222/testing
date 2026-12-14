@@ -481,32 +481,11 @@ async function phaseAlbums() {
         albumCount++; wroteForArtist++; songsThisRun += tracks.length;
       }
     }
-    /* MusicBrainz release-groups when the artist has an MBID and Deezer had
-       nothing (e.g. artists only known to MusicBrainz) */
-    if (wroteForArtist === 0 && artist.ext && artist.ext.musicbrainz) {
-      const rg = await P.mb.releaseGroups(artist.ext.musicbrainz, 25);
-      for (const group of (rg && rg['release-groups']) || []) {
-        if (albumCount >= LIMIT || albumCount >= albumBudget) break;
-        if (!group.title) continue;
-        const firstDate = group['first-release-date'] || null;
-        const year = firstDate ? Number(firstDate.slice(0, 4)) : null;
-        if (year && (year < EARLIEST_YEAR || year > LATEST_YEAR)) continue;
-        const key = normName(artist.name) + '|' + fold(group.title).replace(/ /g, '');
-        if (base.albumKeys.has((artist.ext && artist.ext.deezer ? artist.ext.deezer : 0) + '|' + fold(group.title).replace(/ /g, ''))) continue;
-        const rec = {
-          id: null, mbid: group.id, title: group.title,
-          artist_name: artist.name, artist_id: null,
-          cover: null, cover_med: null, release_date: firstDate,
-          type: group['primary-type'] === 'Single' ? 'single' : group['primary-type'] === 'EP' ? 'ep' : 'album',
-          tracks_n: 0, duration: 0,
-          label: null, genres: ((group.tags || []).map((t) => t.name) || []).slice(0, 5), fans: group.score || 0,
-          upc: null, tracks: [],
-          ext: { musicbrainz: group.id, musicbrainz_artist: artist.ext.musicbrainz, deezer: undefined },
-        };
-        writer.add(rec);
-        albumCount++;
-      }
-    }
+    /* MusicBrainz-only artists: release groups carry no tracklists, and an
+       album with no tracks is not useful in the catalog — such artists still
+       exist as browsable artist pages, and their albums arrive once Deezer or
+       another provider has a release with tracks. */
+
     done.add(ak);
     doneCount++;
     if (doneCount % 10 === 0) {

@@ -22,6 +22,8 @@
  */
 const { db } = require('../app/lib/db');
 const dedup = require('../app/lib/dedup');
+const { fold } = require('../app/lib/normalize');
+const aliasSeeds = require('./search-alias-seeds');
 
 const APPLY = process.argv.includes('--apply');
 
@@ -232,19 +234,172 @@ function mergeAlbumDuplicates(group) {
   return { keepId: keep.id, dropped: ranked.length - 1, movedTracks, stats };
 }
 
+/* ---------- artists ---------- */
+
+/* Duplicate artists: same MusicBrainz id, or names that are known spelling /
+ * transliteration variants of each other (curated equivalence classes) or that
+ * collide in the aliases table (e.g. an imported MusicBrainz alias). */
+function findArtistDuplicates() {
+  const rows = db.prepare('SELECT id, name, mbid, remote_picture, picture, wiki_image, bio, description, wikipedia, country, area, formed, fans FROM artists').all();
+  const parent = new Map();
+  const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+  const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
+  for (const r of rows) parent.set(r.id, r.id);
+
+  const byMbid = new Map();
+  for (const r of rows) if (r.mbid) { if (byMbid.has(r.mbid)) union(byMbid.get(r.mbid), r.id); else byMbid.set(r.mbid, r.id); }
+
+  const byName = new Map();
+  for (const r of rows) {
+    const k = fold(r.name).replace(/ /g, '');
+    if (k) { if (byName.has(k)) union(byName.get(k), r.id); else byName.set(k, r.id); }
+  }
+  /* curated equivalence classes: Arabic script ↔ Latin transliteration etc. */
+  const byClass = new Map();
+  for (const r of rows) {
+    const cls = aliasSeeds.equivalenceClass(fold(r.name));
+    if (cls == null) continue;
+    if (byClass.has(cls)) union(byClass.get(cls), r.id); else byClass.set(cls, r.id);
+  }
+  /* aliases table: an alias of artist A equal to the name of artist B */
+  try {
+    for (const al of db.prepare("SELECT entity_id, norm FROM aliases WHERE entity_type='artist'").all()) {
+      const k = String(al.norm || '').replace(/ /g, '');
+      if (!k) continue;
+      const other = byName.get(k);
+      if (other != null && other !== al.entity_id) union(al.entity_id, other);
+    }
+  } catch (e) {}
+
+  const groups = new Map();
+  for (const r of rows) {
+    const root = find(r.id);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(r);
+  }
+  const out = [...groups.values()].filter((g) => g.length > 1);
+  for (const g of out) g.sort((a, b) => a.id - b.id);
+  return out;
+}
+
+function mergeArtistDuplicates(group) {
+  /* survivor: referenced, then most albums, then most songs, then MBID, then lowest id */
+  const score = (a) => refTotal('artist', a.id) * 1000000 + db.prepare('SELECT COUNT(*) c FROM albums WHERE artist_id=?').get(a.id).c * 10 + db.prepare('SELECT COUNT(*) c FROM songs WHERE artist_id=?').get(a.id).c + (a.mbid ? 5 : 0);
+  const ranked = group.slice().sort((a, b) => score(b) - score(a) || a.id - b.id);
+  const keep = ranked[0];
+  const stats = {};
+  let dropped = 0;
+  for (const a of ranked.slice(1)) {
+    /* keep the dropped artist's name as an alias of the survivor so the other
+       script/spelling stays searchable and visible on the artist page */
+    if (a.name && a.name !== keep.name) {
+      db.prepare('INSERT OR IGNORE INTO aliases (entity_type, entity_id, alias, norm, source) VALUES (?,?,?,?,?)')
+        .run('artist', keep.id, a.name, fold(a.name), 'merged');
+    }
+    /* albums of the dropped artist: move, or merge when the survivor already
+       has an album with the same slug (a duplicate release) */
+    for (const alb of db.prepare('SELECT id, slug, title FROM albums WHERE artist_id=?').all(a.id)) {
+      const clash = db.prepare('SELECT id, title FROM albums WHERE artist_id=? AND slug=?').get(keep.id, alb.slug);
+      if (clash) {
+        /* same artist, same slug → same release: merge tracks into the survivor */
+        const keepTracks = db.prepare('SELECT id, slug, duration FROM songs WHERE album_id=?').all(clash.id);
+        const keepKeys = new Map(keepTracks.map((t) => [t.slug, t]));
+        for (const t of db.prepare('SELECT * FROM songs WHERE album_id=?').all(alb.id)) {
+          const existing = keepKeys.get(t.slug);
+          if (existing && existing.duration != null && t.duration != null && Math.abs(existing.duration - t.duration) <= 1) {
+            moveRefs('song', t.id, existing.id, stats);
+            db.prepare('DELETE FROM songs WHERE id=?').run(t.id);
+          } else {
+            db.prepare('UPDATE songs SET album_id=?, artist_id=? WHERE id=?').run(clash.id, keep.id, t.id);
+          }
+        }
+        moveRefs('album', alb.id, clash.id, stats);
+        db.prepare('DELETE FROM albums WHERE id=?').run(alb.id);
+      } else {
+        db.prepare('UPDATE albums SET artist_id=? WHERE id=?').run(keep.id, alb.id);
+      }
+    }
+    db.prepare('UPDATE songs SET artist_id=? WHERE artist_id=?').run(keep.id, a.id);
+    /* album_artists / song_artists references */
+    for (const r of db.prepare('SELECT album_id, role FROM album_artists WHERE artist_id=?').all(a.id)) {
+      db.prepare('INSERT OR IGNORE INTO album_artists (album_id, artist_id, role) VALUES (?,?,?)').run(r.album_id, keep.id, r.role);
+    }
+    db.prepare('DELETE FROM album_artists WHERE artist_id=?').run(a.id);
+    for (const r of db.prepare('SELECT song_id, role FROM song_artists WHERE artist_id=?').all(a.id)) {
+      db.prepare('INSERT OR IGNORE INTO song_artists (song_id, artist_id, role) VALUES (?,?,?)').run(r.song_id, keep.id, r.role);
+    }
+    db.prepare('DELETE FROM song_artists WHERE artist_id=?').run(a.id);
+    /* user references */
+    db.prepare('UPDATE users SET favorite_artist_id=? WHERE favorite_artist_id=?').run(keep.id, a.id);
+    moveRefs('artist', a.id, keep.id, stats);
+    /* carry over identifiers and any metadata the survivor is missing; clear
+       the dropped row's unique mbid first so the survivor can claim it */
+    db.prepare('UPDATE artists SET mbid=NULL WHERE id=?').run(a.id);
+    db.prepare(`UPDATE artists SET
+        mbid = COALESCE(mbid, ?), remote_picture = COALESCE(remote_picture, ?), picture = COALESCE(picture, ?),
+        wiki_image = COALESCE(wiki_image, ?), bio = COALESCE(NULLIF(bio,''), ?), description = COALESCE(NULLIF(description,''), ?),
+        wikipedia = COALESCE(wikipedia, ?), country = COALESCE(country, ?), area = COALESCE(area, ?), formed = COALESCE(formed, ?),
+        fans = MAX(fans, ?)
+      WHERE id=?`).run(a.mbid || null, a.remote_picture || null, a.picture || null, a.wiki_image || null, a.bio || null, a.description || null,
+        a.wikipedia || null, a.country || null, a.area || null, a.formed || null, a.fans || 0, keep.id);
+    db.prepare('DELETE FROM artists WHERE id=?').run(a.id);
+    dropped++;
+  }
+  return { keepId: keep.id, dropped, stats };
+}
+
+/* Albums with no tracks and no user references are empty shells (e.g. a
+ * MusicBrainz release-group fetched before a tracklist was available). */
+function findEmptyAlbums() {
+  return db.prepare(`SELECT a.id, a.title FROM albums a
+    WHERE NOT EXISTS (SELECT 1 FROM songs s WHERE s.album_id=a.id)
+      AND a.id NOT IN (SELECT item_id FROM ratings WHERE item_type='album')
+      AND a.id NOT IN (SELECT item_id FROM reviews WHERE item_type='album')
+      AND a.id NOT IN (SELECT item_id FROM watchlist WHERE item_type='album')
+      AND a.id NOT IN (SELECT item_id FROM diary WHERE item_type='album')
+      AND a.id NOT IN (SELECT item_id FROM list_items WHERE item_type='album')`).all();
+}
+
 /* ---------- main ---------- */
 function repair({ apply = APPLY, log = console.log } = {}) {
+  const artistGroups = findArtistDuplicates();
   const songGroups = findSongDuplicates();
   const albumGroups = findAlbumDuplicates();
-  const report = { songGroups: songGroups.length, songRows: songGroups.reduce((n, g) => n + g.length - 1, 0), albumGroups: albumGroups.length, albumRows: albumGroups.reduce((n, g) => n + g.length - 1, 0), applied: false, movedRefs: {}, droppedSongs: 0, droppedAlbums: 0, movedTracks: 0 };
+  const emptyAlbums = findEmptyAlbums();
+  const report = { artistGroups: artistGroups.length, artistRows: artistGroups.reduce((n, g) => n + g.length - 1, 0), songGroups: songGroups.length, songRows: songGroups.reduce((n, g) => n + g.length - 1, 0), albumGroups: albumGroups.length, albumRows: albumGroups.reduce((n, g) => n + g.length - 1, 0), emptyAlbums: emptyAlbums.length, applied: false, movedRefs: {}, droppedSongs: 0, droppedAlbums: 0, droppedArtists: 0, droppedEmptyAlbums: 0, movedTracks: 0 };
 
-  log(`found ${report.songGroups} duplicate song groups (${report.songRows} rows to merge) and ${report.albumGroups} duplicate album groups (${report.albumRows} rows to merge)`);
+  log(`found ${report.artistGroups} duplicate artist groups (${report.artistRows} rows to merge), ${report.songGroups} duplicate song groups (${report.songRows} rows), ${report.albumGroups} duplicate album groups (${report.albumRows} rows), ${report.emptyAlbums} empty albums`);
+  for (const g of artistGroups) log('  artist dup:', g.map((a) => `${a.id} "${a.name}"`).join('  |  '));
   for (const g of albumGroups) log('  album dup:', g.map((a) => `${a.id} "${a.title}"`).join('  |  '));
   if (!apply) {
     log('dry run — pass --apply to merge');
     return report;
   }
   const tx = db.transaction(() => {
+    for (const g of artistGroups) {
+      const r = mergeArtistDuplicates(g);
+      report.droppedArtists += r.dropped;
+      for (const [k, v] of Object.entries(r.stats)) report.movedRefs[k] = (report.movedRefs[k] || 0) + v;
+    }
+    /* re-scan albums/songs after artist merges: more duplicates may have appeared */
+    for (const g of findAlbumDuplicates()) {
+      const r = mergeAlbumDuplicates(g);
+      report.droppedAlbums += r.dropped;
+      report.movedTracks += r.movedTracks;
+      for (const [k, v] of Object.entries(r.stats)) report.movedRefs[k] = (report.movedRefs[k] || 0) + v;
+    }
+    for (const g of findSongDuplicates()) {
+      const r = mergeSongDuplicates(g);
+      report.droppedSongs += r.dropped;
+      for (const [k, v] of Object.entries(r.stats)) report.movedRefs[k] = (report.movedRefs[k] || 0) + v;
+    }
+    for (const alb of findEmptyAlbums()) {
+      db.prepare('DELETE FROM albums WHERE id=?').run(alb.id);
+      db.prepare("DELETE FROM external_ids WHERE entity_type='album' AND entity_id=?").run(alb.id);
+      db.prepare("DELETE FROM aliases WHERE entity_type='album' AND entity_id=?").run(alb.id);
+      db.prepare('DELETE FROM album_artists WHERE album_id=?').run(alb.id);
+      report.droppedEmptyAlbums++;
+    }
     for (const g of albumGroups) {
       const r = mergeAlbumDuplicates(g);
       report.droppedAlbums += r.dropped;
@@ -272,4 +427,4 @@ if (require.main === module) {
     process.exit(1);
   }
 }
-module.exports = { repair, findSongDuplicates, findAlbumDuplicates };
+module.exports = { repair, findSongDuplicates, findAlbumDuplicates, findArtistDuplicates, findEmptyAlbums };
