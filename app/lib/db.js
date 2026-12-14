@@ -36,7 +36,6 @@ CREATE TABLE IF NOT EXISTS artists (
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS artists_name ON artists(name);
-CREATE INDEX IF NOT EXISTS artists_slug ON artists(slug);
 
 CREATE TABLE IF NOT EXISTS albums (
   id INTEGER PRIMARY KEY,
@@ -59,12 +58,12 @@ CREATE TABLE IF NOT EXISTS albums (
   UNIQUE(artist_id, slug)
 );
 CREATE INDEX IF NOT EXISTS albums_artist ON albums(artist_id);
-CREATE INDEX IF NOT EXISTS albums_title ON albums(title);
 CREATE INDEX IF NOT EXISTS albums_year ON albums(year);
+CREATE INDEX IF NOT EXISTS albums_label ON albums(label);
 
 CREATE TABLE IF NOT EXISTS songs (
   id INTEGER PRIMARY KEY,
-  mbid TEXT UNIQUE,
+  mbid TEXT,
   title TEXT NOT NULL,
   slug TEXT NOT NULL,
   artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
@@ -75,12 +74,14 @@ CREATE TABLE IF NOT EXISTS songs (
   genres TEXT,
   isrc TEXT,
   popularity INTEGER DEFAULT 0,
-  created_at TEXT DEFAULT (datetime('now')),
-  UNIQUE(album_id, track_no, title)
+  created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS songs_artist ON songs(artist_id);
 CREATE INDEX IF NOT EXISTS songs_album ON songs(album_id);
-CREATE INDEX IF NOT EXISTS songs_title ON songs(title);
+CREATE INDEX IF NOT EXISTS songs_album_track ON songs(album_id, disc_no, track_no);
+CREATE INDEX IF NOT EXISTS songs_slug ON songs(slug);
+CREATE UNIQUE INDEX IF NOT EXISTS songs_mbid_u ON songs(mbid) WHERE mbid IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS songs_isrc_u ON songs(isrc) WHERE isrc IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS album_artists (
   album_id INTEGER NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
@@ -241,6 +242,46 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TEXT NOT NULL
 );
 
+/* Cross-source identifier registry used for duplicate detection.  An item can
+ * have one row per source (deezer, musicbrainz, spotify, itunes, anghami,
+ * isrc, upc, wikidata…); the UNIQUE(source, external_id) guarantees the same
+ * external record can never be imported twice. */
+CREATE TABLE IF NOT EXISTS external_ids (
+  entity_type TEXT NOT NULL CHECK (entity_type IN ('song','album','artist')),
+  entity_id INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  external_id TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (source, external_id)
+);
+CREATE INDEX IF NOT EXISTS external_ids_entity ON external_ids(entity_type, entity_id);
+
+/* Alternative names / transliterations / spelling variants for catalog items */
+CREATE TABLE IF NOT EXISTS aliases (
+  entity_type TEXT NOT NULL CHECK (entity_type IN ('song','album','artist')),
+  entity_id INTEGER NOT NULL,
+  alias TEXT NOT NULL,
+  norm TEXT NOT NULL,
+  source TEXT DEFAULT 'curated',
+  PRIMARY KEY (entity_type, entity_id, norm)
+);
+CREATE INDEX IF NOT EXISTS aliases_norm ON aliases(norm);
+
+/* Bookkeeping for the continuous expansion pipeline (import / dedup report) */
+CREATE TABLE IF NOT EXISTS catalog_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mode TEXT NOT NULL,
+  source TEXT,
+  status TEXT DEFAULT 'running',
+  inserted INTEGER DEFAULT 0,
+  enriched INTEGER DEFAULT 0,
+  skipped_duplicates INTEGER DEFAULT 0,
+  merged_duplicates INTEGER DEFAULT 0,
+  detail TEXT,
+  started_at TEXT DEFAULT (datetime('now')),
+  finished_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS import_jobs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   source TEXT NOT NULL,
@@ -255,4 +296,62 @@ CREATE TABLE IF NOT EXISTS import_jobs (
 
 db.exec(SCHEMA);
 
-module.exports = { db, DB_PATH, DATA_DIR };
+/* ---------- migrations for databases created by earlier versions ---------- */
+function tableSql(name) {
+  const r = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(name);
+  return r ? r.sql : '';
+}
+
+function migrate() {
+  /* Songs used to carry UNIQUE(album_id, track_no, title) and UNIQUE(mbid),
+     which forbids legitimate same-title bonus tracks and wastes ~55 bytes per
+     song in auto-indexes.  Rebuild the table once, keeping rowids identical so
+     ratings/reviews/list items stay attached. */
+  const songsSql = tableSql('songs');
+  if (songsSql && /UNIQUE\s*\(\s*album_id\s*,\s*track_no\s*,\s*title\s*\)/i.test(songsSql)) {
+    db.pragma('foreign_keys = OFF');
+    const cols = db.prepare('PRAGMA table_info(songs)').all().map((c) => c.name);
+    const keep = ['id', 'mbid', 'title', 'slug', 'artist_id', 'album_id', 'track_no', 'disc_no', 'duration', 'genres', 'isrc', 'popularity', 'created_at'].filter((c) => cols.includes(c));
+    try {
+      db.exec('BEGIN');
+      db.exec(`CREATE TABLE songs_new (
+        id INTEGER PRIMARY KEY, mbid TEXT, title TEXT NOT NULL, slug TEXT NOT NULL,
+        artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
+        album_id INTEGER REFERENCES albums(id) ON DELETE SET NULL,
+        track_no INTEGER, disc_no INTEGER, duration INTEGER, genres TEXT, isrc TEXT,
+        popularity INTEGER DEFAULT 0, created_at TEXT DEFAULT (datetime('now')))`);
+      db.exec(`INSERT INTO songs_new (${keep.join(',')}) SELECT ${keep.join(',')} FROM songs`);
+      db.exec('DROP TABLE songs');
+      db.exec('ALTER TABLE songs_new RENAME TO songs');
+      db.exec(`CREATE INDEX IF NOT EXISTS songs_artist ON songs(artist_id);
+        CREATE INDEX IF NOT EXISTS songs_album ON songs(album_id);
+        CREATE INDEX IF NOT EXISTS songs_album_track ON songs(album_id, disc_no, track_no);
+        CREATE INDEX IF NOT EXISTS songs_slug ON songs(slug);
+        CREATE UNIQUE INDEX IF NOT EXISTS songs_mbid_u ON songs(mbid) WHERE mbid IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS songs_isrc_u ON songs(isrc) WHERE isrc IS NOT NULL;`);
+      db.exec('COMMIT');
+    } catch (e) {
+      try { db.exec('ROLLBACK'); } catch (e2) {}
+      throw e;
+    } finally {
+      db.pragma('foreign_keys = ON');
+    }
+  }
+  /* Maintenance: song_artists 'main' rows duplicate songs.artist_id; external_ids
+     rows for the 'deezer' source duplicate the primary rowid. */
+  try {
+    db.exec("DELETE FROM song_artists WHERE role = 'main'");
+    db.exec("DELETE FROM external_ids WHERE source = 'deezer' AND entity_type = 'song' AND external_id = CAST(entity_id AS TEXT)");
+    db.exec("DELETE FROM external_ids WHERE source = 'deezer' AND entity_type = 'album' AND external_id = CAST(entity_id AS TEXT)");
+    db.exec("DELETE FROM external_ids WHERE source = 'deezer' AND entity_type = 'artist' AND external_id = CAST(entity_id AS TEXT)");
+  } catch (e) {}
+  /* Redundant indexes replaced by the FTS index / composite indexes */
+  db.exec(`DROP INDEX IF EXISTS songs_title;
+    DROP INDEX IF EXISTS albums_title;
+    DROP INDEX IF EXISTS artists_slug;
+    CREATE INDEX IF NOT EXISTS artists_name ON artists(name);
+    CREATE INDEX IF NOT EXISTS albums_label ON albums(label);`);
+}
+migrate();
+
+module.exports = { db, DB_PATH, DATA_DIR, migrate };

@@ -126,10 +126,13 @@ router.get('/api/v1/items', (req, res) => {
   if (!TYPES.has(type)) return res.status(400).json({ error: 'type must be song, album or artist' });
   const limit = Math.min(100, parseInt(req.query.limit || '20', 10));
   const offset = Math.max(0, parseInt(req.query.offset || '0', 10));
+  const q = String(req.query.q || '').trim();
+  if (q) {
+    const out = require('../lib/search').search(q, { types: [type], limit, offset });
+    return res.json({ type, count: out.items.length, items: out.items.map((r) => ({ id: r.id, slug: r.slug, title: r.title, type })) });
+  }
   const table = D.TABLE[type];
-  const titleCol = type === 'artist' ? 'name' : 'title';
-  const rows = db.prepare(`SELECT * FROM ${table} WHERE ${titleCol} LIKE ? ORDER BY ${type === 'artist' ? 'fans' : type === 'album' ? 'fans' : 'popularity'} DESC LIMIT ? OFFSET ?`)
-    .all(`%${req.query.q || ''}%`, limit, offset);
+  const rows = db.prepare(`SELECT * FROM ${table} ORDER BY ${type === 'artist' ? 'fans' : type === 'album' ? 'fans' : 'popularity'} DESC LIMIT ? OFFSET ?`).all(limit, offset);
   res.json({ type, count: rows.length, items: rows.map((r) => ({ id: r.id, slug: r.slug, title: r.title || r.name, type })) });
 });
 

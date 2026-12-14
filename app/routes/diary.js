@@ -21,11 +21,11 @@ router.get('/log/search', auth.requireLogin, (req, res) => {
   const q = String(req.query.q || '').trim();
   let results = [];
   if (q) {
-    const like = `%${q}%`;
-    results = [
-      ...db.prepare(`SELECT a.id, a.title, a.slug, COALESCE(a.cover, a.remote_cover) image, 'album' item_type, ar.name sub, a.year FROM albums a JOIN artists ar ON ar.id=a.artist_id WHERE a.title LIKE ? ORDER BY a.id DESC LIMIT 8`).all(like),
-      ...db.prepare(`SELECT s.id, s.title, s.slug, COALESCE(al.cover, al.remote_cover) image, 'song' item_type, ar.name sub, al.year FROM songs s JOIN artists ar ON ar.id=s.artist_id LEFT JOIN albums al ON al.id=s.album_id WHERE s.title LIKE ? ORDER BY s.popularity DESC LIMIT 8`).all(like),
-    ];
+    const found = require('../lib/search').search(q, { types: ['album', 'song'], limit: 16 });
+    results = found.items.map((r) => ({
+      id: r.id, title: r.title, slug: r.slug, image: r.image, item_type: r.kind,
+      sub: r.sub, year: r.year,
+    }));
   }
   res.render('log', { title: 'Log a listen', type: req.query.type || 'album', recent: [], q, results });
 });

@@ -49,13 +49,11 @@ router.get('/:username/list/:slug/edit', auth.requireLogin, (req, res, next) => 
   let results = [];
   const q = String(req.query.q || '').trim();
   if (q) {
-    const like = `%${q}%`;
-    results = [
-      ...db.prepare('SELECT id, title, slug, cover image, "album" item_type, NULL sub FROM albums WHERE title LIKE ? ORDER BY fans DESC LIMIT 5').all(like),
-      ...db.prepare('SELECT id, name title, slug, COALESCE(picture, wiki_image) image, "artist" item_type, NULL sub FROM artists WHERE name LIKE ? ORDER BY fans DESC LIMIT 5').all(like),
-      ...db.prepare(`SELECT s.id, s.title, s.slug, COALESCE(al.cover, al.remote_cover) image, "song" item_type, ar.name sub FROM songs s
-        JOIN artists ar ON ar.id=s.artist_id LEFT JOIN albums al ON al.id=s.album_id WHERE s.title LIKE ? ORDER BY s.popularity DESC LIMIT 5`).all(like),
-    ];
+    const found = require('../lib/search').search(q, { types: ['album', 'artist', 'song'], limit: 15 });
+    results = found.items.map((r) => ({
+      id: r.id, title: r.title, slug: r.slug, image: r.image, item_type: r.kind,
+      sub: r.sub || null,
+    }));
   }
   res.render('list-edit', { title: 'Edit list', list, items: D.listItems(list.id), error: null, results });
 });
