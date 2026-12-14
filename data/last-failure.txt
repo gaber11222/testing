@@ -1,4 +1,12 @@
-workflow failure at Mon Dec 14 02:01:07 UTC 2026
-ref: bd673723c408cd98df98f4cbb30af043bc2b5d52
+workflow failure at Mon Dec 14 02:05:29 UTC 2026
+ref: 6b334e9af92ac4a3d00191770c5c77b826cf9411
+--- import log ---
+cwd /home/runner/work/testing/testing
+node v20.20.2
+catalog file albums.jsonl 12318415 bytes
+catalog file artists.jsonl 125906 bytes
+catalog file enrich.jsonl 101 bytes
+catalog file state.json 45697 bytes
+loading sqlite driver…
+exit: 139
 --- import report ---
---- seed log ---
