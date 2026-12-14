@@ -1,0 +1,114 @@
+name: Expand music catalog
+
+# Progressive catalog growth from many independent sources (Deezer search +
+# genre charts + related-artist graph, MusicBrainz country browsing, Apple
+# Music storefront charts, iTunes search, Spotify when secrets exist).
+#
+# Each run discovers a bounded slice of new artists, fetches their albums and
+# tracks, enriches them, then imports everything into data/fielder.db with the
+# dedup-first importer, repairs any duplicates, rebuilds the search index and
+# commits the result — so the database is always in a consistent, working state
+# and stays well under GitHub's 100 MB file limit.
+
+on:
+  push:
+    paths:
+      - 'data/trigger-expand.txt'
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      artists:
+        description: 'New artists to discover this run'
+        default: '300'
+      albums_per_artist:
+        description: 'Albums per artist'
+        default: '10'
+      terms:
+        description: 'Seed terms to process'
+        default: '120'
+      countries:
+        description: 'MusicBrainz countries to browse'
+        default: '14'
+      charts:
+        description: 'Apple storefront charts to read'
+        default: '24'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: expand
+  cancel-in-progress: false
+
+env:
+  EXPAND_LIMIT: ${{ github.event.inputs.artists || '300' }}
+  EXPAND_ALBUMS_PER_ARTIST: ${{ github.event.inputs.albums_per_artist || '10' }}
+  EXPAND_MAX_TERMS: ${{ github.event.inputs.terms || '120' }}
+  EXPAND_MB_COUNTRIES: ${{ github.event.inputs.countries || '14' }}
+  EXPAND_CHARTS: ${{ github.event.inputs.charts || '24' }}
+
+jobs:
+  expand:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install app dependencies
+        run: |
+          if [ -f app/package-lock.json ]; then npm ci --prefix app --ignore-scripts; else npm install --prefix app --ignore-scripts; fi
+      - name: Probe providers
+        run: node scripts/catalog/expand.js probe
+      - name: Discover artists
+        run: node scripts/catalog/expand.js discover
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+      - name: Fetch albums and tracks
+        run: node scripts/catalog/expand.js albums
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+      - name: Enrich artists
+        run: node scripts/catalog/expand.js enrich
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+      - name: Import into database
+        run: node scripts/import.js
+      - name: Repair duplicates
+        run: node scripts/dedup-repair.js --apply
+      - name: Verify re-import is stable
+        run: |
+          node scripts/import.js > /tmp/reimport.log 2>&1
+          node -e "
+            const fs=require('fs');
+            const line=fs.readFileSync('/tmp/reimport.log','utf8').split('\n').find(l=>l.startsWith('import report: '));
+            const r=JSON.parse(line.slice('import report: '.length));
+            if (r.inserted !== 0) { console.error('RE-IMPORT NOT STABLE', r); process.exit(1); }
+            console.log('re-import stable:', r);
+          "
+      - name: Rebuild search index
+        run: node scripts/search-index.js
+      - name: Smoke tests
+        run: |
+          node scripts/search-quality-test.js
+          node scripts/smoke-test.js
+      - name: Check database size
+        run: |
+          node -e "
+            const fs=require('fs');
+            const bytes=fs.statSync('data/fielder.db').size;
+            console.log('database size', (bytes/1048576).toFixed(2), 'MB');
+            if (bytes > 95*1048576) { console.error('database too close to GitHub file limit'); process.exit(1); }
+          "
+      - name: Commit and push
+        run: |
+          git config user.name "FIELDER Catalog"
+          git config user.email "catalog@fielder.local"
+          git add -A data/catalog/expansion data/fielder.db data/import-stats.json
+          git commit -m "data: catalog expansion [skip ci]" || echo "nothing to commit"
+          for i in 1 2 3; do git pull --rebase -q origin "${{ github.ref_name }}" && git push -q && break || sleep 5; done

@@ -41,10 +41,42 @@ pipeline in `scripts/catalog/`:
 | `albums.jsonl` | 7,585 albums with release dates, labels, genres and full tracklists |
 | `enrich.jsonl` | MusicBrainz + Wikipedia metadata (MBIDs, genres, areas, bios, photos) |
 | `state.json` | Crawl queue so any run can resume where it stopped |
+| `expansion/artists-*.jsonl.gz` | progressive expansion: newly discovered artists, each with its external-id map (`ext`) |
+| `expansion/albums-*.jsonl.gz` | albums + full tracklists (with ISRCs) for those artists |
+| `expansion/enrich-*.jsonl.gz` | MusicBrainz aliases/genres/areas + Wikipedia bios for expanded artists |
+| `expansion/state.json` | resumable expansion cursor (finished terms, visited artists, countries, charts) |
 
-`node scripts/import.js` upserts that catalog into SQLite idempotently: slugs stay stable,
-duplicates collapse onto one row, and existing artwork is never overwritten with null. Artist
-genres are derived from their own albums' genre tags when MusicBrainz has not supplied any.
+`node scripts/import.js` upserts that catalog (base files **and** every expansion chunk) into
+SQLite idempotently: slugs stay stable, duplicates collapse onto one row by external identifier
+first (Deezer, MusicBrainz, ISRC, UPC, Spotify, iTunes, Anghami) and then by folded title/artist
+key, and existing artwork is never overwritten with null. Artist genres are derived from their
+own albums' genre tags when MusicBrainz has not supplied any. Re-running an import over an
+unchanged catalog inserts nothing. `node scripts/dedup-repair.js [--apply]` merges any duplicate
+album/song rows and re-points user data (ratings, diary, lists, reviews) to the surviving row.
+
+### Expanding the catalog
+
+`scripts/catalog/expand.js` grows the catalog from many independent providers — Deezer search,
+genre charts and related-artist graphs, MusicBrainz country browsing, Apple Music storefront
+charts, iTunes search, and Spotify when `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` secrets are
+configured. It never invents data: every stored fact comes from the response of a real API.
+
+```
+node scripts/catalog/expand.js probe      # check provider reachability + shapes
+node scripts/catalog/expand.js discover   # resolve new artists (bounded per run)
+node scripts/catalog/expand.js albums     # fetch albums + tracks for queued artists
+node scripts/catalog/expand.js enrich     # MB aliases/genres/countries + Wikipedia
+```
+
+The `.github/workflows/expand.yml` workflow runs discover → albums → enrich → import →
+dedup-repair → search-index → smoke tests → commit, on a daily schedule and on
+`data/trigger-expand.txt`. It stops fetching albums once the database is projected to approach
+the size budget (default 78 MB, safely under GitHub's 100 MB file limit). The pipeline can be
+tested offline against a local mock of every provider:
+
+```
+node scripts/catalog/mock-providers.test.js
+```
 
 Artwork comes from permitted public sources — MusicBrainz / Cover Art Archive for release
 covers, Wikimedia Commons for artist photos, and the Deezer catalog CDN for the seed catalog.
@@ -67,7 +99,8 @@ cached, which is what you want after a rebuild.
 * **/diary**, **/diary/:username**, **/reviews**, **/:username/review/:id** — diary and reviews
 * **/lists**, **/list/:slug** — public lists, private lists, ranked lists, list editing
 * **/charts**, **/popular**, **/rankings**, **/recommendations** — discovery and rankings
-* **/search** and **/api/suggest** — advanced search plus live suggestions
+* **/search**, **/api/suggest** and **/api/v1/search** — FTS5 search with transliteration, alias
+  expansion, typo tolerance and relevance ranking, plus live suggestions
 * **/activity** — the network-wide activity feed
 * **/admin** — catalog, member, review and list moderation, plus import job history
 * **/api** and **/api-docs** — public JSON endpoints, documented in-app
@@ -111,7 +144,9 @@ internet access) and write back to the repository:
 2. `build.yml` reacts to that trigger: fresh import, community seed, artwork caching and
    downscaling, then it checkpoints the database into a single file and commits the result.
 
-Trigger either workflow from the Actions tab, or push a change to its trigger file.
+Trigger any workflow from the Actions tab, or push a change to its trigger file. The daily
+`expand.yml` run grows the catalog incrementally; `catalog.yml` and `build.yml` remain for a
+full refresh and database rebuild.
 
 ## Notes
 

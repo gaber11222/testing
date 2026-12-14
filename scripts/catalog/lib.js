@@ -65,16 +65,26 @@ async function pool(items, limit, worker) {
   return results;
 }
 
+/* Slug that stays meaningful for non-Latin titles: Latin text behaves exactly
+ * as before; Arabic/Cyrillic/Greek are transliterated; anything with no usable
+ * characters falls back to a stable short hash so slugs never collapse to ''. */
+let _fold = null;
 function slugify(str) {
-  return String(str || '')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/&/g, ' and ')
-    .replace(/['’`]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
+  const raw = String(str || '').trim();
+  const ascii = raw.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/&/g, ' and ').replace(/['’`]/g, '').replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '').slice(0, 80);
+  if (ascii) return ascii;
+  try {
+    if (!_fold) _fold = require('../../app/lib/normalize').fold;
+    const folded = _fold(raw).replace(/ /g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 72);
+    if (folded) return folded;
+    let h = 2166136261;
+    for (let i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return 'x-' + (h >>> 0).toString(36);
+  } catch (e) {
+    return 'x-' + Buffer.from(raw).toString('hex').slice(0, 10);
+  }
 }
 
 function readNdjson(file) {

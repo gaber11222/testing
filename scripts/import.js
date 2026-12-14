@@ -68,11 +68,15 @@ function nd(file) {
   return out;
 }
 
-function ndDir(dir) {
+function ndDir(dir, prefix) {
   if (!fs.existsSync(dir)) return [];
+  const re = prefix
+    ? new RegExp('^' + prefix + '-.*\\.jsonl(\\.gz)?$')
+    : /^(artists|albums|enrich)-.*\.jsonl(\.gz)?$/;
   const out = [];
   for (const f of fs.readdirSync(dir).sort()) {
-    if (/^(artists|albums)-.*\.jsonl(\.gz)?$/.test(f)) out.push(...nd(path.join(dir, f)));
+    if (!re.test(f)) continue;
+    out.push(...nd(path.join(dir, f)));
   }
   return out;
 }
@@ -231,7 +235,11 @@ function findSong(ix, artistId, albumId, rec, ex, siblings) {
      unattached song with the same artist+title), or an identifier match that
      points at a row on this album. */
   const onAlbum = (row) => row && (row.album_id == null || albumId == null || row.album_id === albumId);
-  const extHit = (row) => (row ? { row: onAlbum(row) ? row : null, via: 'external', foreign: !onAlbum(row) } : null);
+  /* An identifier that points at a recording on ANOTHER release does not mean
+     this album is done: the album may already have its own appearance row.
+     Remember the foreign hit (so a genuinely new appearance won't duplicate
+     unique columns) and keep looking for a row on this album. */
+  let foreignHit = false;
 
   for (const [source, val] of [['deezer', ex && ex.deezer], ['musicbrainz', ex && ex.musicbrainz], ['isrc', ex && ex.isrc]]) {
     if (val == null || val === '') continue;
@@ -240,20 +248,20 @@ function findSong(ix, artistId, albumId, rec, ex, siblings) {
       const r = songRow(mapped);
       if (r) {
         if (onAlbum(r)) return { row: r, via: 'external' };
-        return { row: null, foreign: true };
+        foreignHit = true;
       }
     }
   }
   if (rec.mbid) {
     const r = ix.songByMbid.get(rec.mbid);
-    if (r) return onAlbum(r) ? { row: r, via: 'mbid' } : { row: null, foreign: true };
+    if (r) { if (onAlbum(r)) return { row: r, via: 'mbid' }; foreignHit = true; }
   }
   if (rec.isrc) {
     const r = ix.songByIsrc.get(rec.isrc);
-    if (r) return onAlbum(r) ? { row: r, via: 'isrc' } : { row: null, foreign: true };
+    if (r) { if (onAlbum(r)) return { row: r, via: 'isrc' }; foreignHit = true; }
   }
   const k = dedup.key(rec.title);
-  if (!k) return null;
+  if (!k) return foreignHit ? { row: null, foreign: true } : null;
   const durOk = (row) => {
     const d1 = num(rec.duration), d2 = num(row && row.duration);
     return d1 == null || d2 == null || Math.abs(d1 - d2) <= 3;
@@ -269,6 +277,7 @@ function findSong(ix, artistId, albumId, rec, ex, siblings) {
     /* fall back to the database for rows inserted earlier in this transaction */
     const dbRow = STMT.songByAlbumSlug.get(albumId, slugify(rec.title));
     if (dbRow) return { row: dbRow, via: 'key' };
+    if (foreignHit) return { row: null, foreign: true };
     return null;
   }
   /* unattached song: same artist + title anywhere */
@@ -301,8 +310,16 @@ function run(opts = {}) {
 
   /* Multi-source records from the expansion pipeline (any provider).  These
    * use the same record shape plus an `ext` map of external identifiers. */
-  const extArtists = ndDir(path.join(EXPANSION, 'artists'));
-  const extAlbums = ndDir(path.join(EXPANSION, 'albums'));
+  /* chunks live directly in expansion/ (artists-*.jsonl.gz etc.); older layouts
+     used per-kind subdirectories, so read both. */
+  const extArtists = [...ndDir(EXPANSION, 'artists'), ...ndDir(path.join(EXPANSION, 'artists'))];
+  const extAlbums = [...ndDir(EXPANSION, 'albums'), ...ndDir(path.join(EXPANSION, 'albums'))];
+  const extEnrich = [...ndDir(EXPANSION, 'enrich'), ...ndDir(path.join(EXPANSION, 'enrich'))];
+  const extEnrichByName = new Map();
+  for (const e of extEnrich) {
+    if (e && e.name) extEnrichByName.set(artistDedupKey(e.name), e);
+  }
+  log('import: expansion enrich records', extEnrich.length);
 
   log('import: artists loaded', baseArtists.length, '+ expansion', extArtists.length);
   log('import: albums loaded', baseAlbums.length, '+ expansion', extAlbums.length);
@@ -431,14 +448,28 @@ function run(opts = {}) {
       const ex = item.ex || a.ext || {};
       if (!a || !a.name) continue;
       c.sourceRecords.artists++;
-      const e = enrich.get(String(a.id)) || {};
+      const eBase = enrich.get(String(a.id)) || {};
+      const eExt = item.isBase ? {} : (extEnrichByName.get(artistDedupKey(a.name)) || {});
+      const e = {
+        ...eExt,
+        mbid: eBase.mbid || eExt.mbid || a.mbid || null,
+        genres: (Array.isArray(eBase.genres) && eBase.genres.length) ? eBase.genres : (Array.isArray(eExt.genres) ? eExt.genres : []),
+        bio: eBase.bio || eExt.bio || null,
+        wiki_image: eBase.wiki_image || eExt.wiki || eExt.wiki_image || null,
+        wikipedia: eBase.wikipedia || eExt.wikipedia || null,
+        description: eBase.description || eExt.description || null,
+        area: eBase.area || eExt.area || a.area || null,
+        begin: eBase.begin || eExt.begin || a.begin || null,
+        type: eBase.type || eExt.type || a.mbType || a.artist_type || null,
+      };
+      const country = a.country || eExt.country || null;
       const genresArr = Array.isArray(e.genres) && e.genres.length ? e.genres : (Array.isArray(a.genres) ? a.genres : []);
       const genres = JSON.stringify(genresArr);
       const payload = {
         mbid: str(a.mbid || e.mbid), name: a.name, sort_name: a.sort_name || a.name,
         remote_picture: str(a.picture || a.remote_picture || e.wiki_image || null),
         wiki_image: str(e.wiki_image), bio: str(e.bio || a.bio), description: str(e.description || a.description),
-        wikipedia: str(e.wikipedia || a.wikipedia), country: str(a.country || e.country),
+        wikipedia: str(e.wikipedia || a.wikipedia), country: str(country),
         area: str(e.area || a.area), formed: str(e.begin || a.formed),
         artist_type: str(e.type || a.artist_type), genres,
         fans: Number(a.fans) || 0, albums_n: Number(a.albums || a.albums_n) || 0,
@@ -458,7 +489,9 @@ function run(opts = {}) {
         if (JSON.stringify(after) !== before) c.artists.enriched++; else c.artists.skipped++;
         if (hit.via === 'external') c.duplicates.external++; else if (hit.via === 'key' || hit.via === 'alias') c.duplicates.key++; else if (hit.via === 'fuzzy') c.duplicates.fuzzy++;
         if (a.id != null) artistIdMap.set(String(a.id), hit.id);
-        dedup.registerAll(db, 'artist', hit.id, { musicbrainz: payload.mbid, spotify: ex.spotify, itunes: ex.itunes, anghami: ex.anghami, wikidata: ex.wikidata });
+        if (ex.deezer != null) artistIdMap.set('dz:' + ex.deezer, hit.id);
+        if (Array.isArray(eExt.aliases)) for (const al of eExt.aliases) db.prepare('INSERT OR IGNORE INTO aliases(entity_type, entity_id, alias, norm, source) VALUES (?,?,?,?,?)').run('artist', hit.id, String(al), fold(al), 'musicbrainz');
+        dedup.registerAll(db, 'artist', hit.id, { musicbrainz: payload.mbid, spotify: ex.spotify, itunes: ex.itunes, itunes_artist: ex.itunes_artist, anghami: ex.anghami, wikidata: ex.wikidata });
         for (const kk of ['deezer', 'musicbrainz', 'spotify', 'itunes', 'anghami']) if (ex[kk]) ix.ext.artist.set(kk + ':' + ex[kk], hit.id);
         if (payload.mbid) ix.artistByMbid.set(payload.mbid, hit.id);
         ix.artistByKey.set(artistDedupKey(atRow.name), hit.id);
@@ -477,7 +510,9 @@ function run(opts = {}) {
       });
       c.artists.inserted++;
       if (a.id != null) artistIdMap.set(String(a.id), id);
-      dedup.registerAll(db, 'artist', id, { musicbrainz: payload.mbid, spotify: ex.spotify, itunes: ex.itunes, anghami: ex.anghami, wikidata: ex.wikidata });
+      if (ex.deezer != null) artistIdMap.set('dz:' + ex.deezer, id);
+      if (Array.isArray(eExt.aliases)) for (const al of eExt.aliases) db.prepare('INSERT OR IGNORE INTO aliases(entity_type, entity_id, alias, norm, source) VALUES (?,?,?,?,?)').run('artist', id, String(al), fold(al), 'musicbrainz');
+      dedup.registerAll(db, 'artist', id, { musicbrainz: payload.mbid, spotify: ex.spotify, itunes: ex.itunes, itunes_artist: ex.itunes_artist, anghami: ex.anghami, wikidata: ex.wikidata });
       ix.artistByKey.set(artistDedupKey(payload.name), id);
       if (payload.mbid) ix.artistByMbid.set(payload.mbid, id);
       for (const kk of ['deezer', 'musicbrainz', 'spotify', 'itunes', 'anghami']) if (ex[kk]) ix.ext.artist.set(kk + ':' + ex[kk], id);
@@ -528,7 +563,10 @@ function run(opts = {}) {
       /* resolve artist: expansion records carry artist_name (+ ext.artist_deezer) */
       let artistId = null;
       if (al.artist_id != null && artistIdMap.has(String(al.artist_id))) artistId = artistIdMap.get(String(al.artist_id));
+      if (artistId == null && ex.artist_deezer != null && artistIdMap.has('dz:' + ex.artist_deezer)) artistId = artistIdMap.get('dz:' + ex.artist_deezer);
       if (artistId == null && ex.artist_deezer != null && ix.ext.artist.has('deezer:' + ex.artist_deezer)) artistId = ix.ext.artist.get('deezer:' + ex.artist_deezer);
+      if (artistId == null && ex.musicbrainz_artist && ix.artistByMbid.has(ex.musicbrainz_artist)) artistId = ix.artistByMbid.get(ex.musicbrainz_artist);
+      if (artistId == null && ex.artist_musicbrainz && ix.artistByMbid.has(ex.artist_musicbrainz)) artistId = ix.artistByMbid.get(ex.artist_musicbrainz);
       if (artistId == null && al.artist_name) artistId = ix.artistByKey.get(artistDedupKey(al.artist_name));
       if (artistId == null && al.artist_id != null) {
         const r = db.prepare('SELECT id FROM artists WHERE id=?').get(al.artist_id);
@@ -565,7 +603,7 @@ function run(opts = {}) {
         const after = JSON.stringify(albumSelStmt.get(albumId));
         if (after !== before) { albumEnriched++; c.albums.enriched++; } else { albumSkipped++; c.albums.skipped++; }
         if (hit.via === 'external') c.duplicates.external++; else if (hit.via === 'upc' || hit.via === 'mbid') c.duplicates.external++; else if (hit.via === 'key') c.duplicates.key++; else if (hit.via === 'fuzzy') c.duplicates.fuzzy++;
-        dedup.registerAll(db, 'album', albumId, { musicbrainz: payload.mbid, spotify: ex.spotify, itunes: ex.itunes, anghami: ex.anghami, upc: payload.upc, wikidata: ex.wikidata });
+        dedup.registerAll(db, 'album', albumId, { deezer: ex.deezer != null && Number(ex.deezer) !== Number(albumId) ? ex.deezer : undefined, musicbrainz: payload.mbid, spotify: ex.spotify, itunes: ex.itunes, anghami: ex.anghami, upc: payload.upc, wikidata: ex.wikidata });
         for (const kk of ['deezer', 'musicbrainz', 'spotify', 'itunes', 'anghami']) if (ex[kk]) ix.ext.album.set(kk + ':' + ex[kk], albumId);
         if (payload.mbid) ix.albumByMbid.set(payload.mbid, albumRow(albumId));
         if (payload.upc) ix.albumByUpc.set(payload.upc, albumRow(albumId));
@@ -584,7 +622,7 @@ function run(opts = {}) {
         ix.albumByKey.set(artistId + ':' + dedup.key(al.title), [albumRow(albumId)]);
         if (!ix.albumByArtist.has(artistId)) ix.albumByArtist.set(artistId, []);
         ix.albumByArtist.get(artistId).push(albumRow(albumId));
-        dedup.registerAll(db, 'album', albumId, { musicbrainz: payload.mbid, spotify: ex.spotify, itunes: ex.itunes, anghami: ex.anghami, upc: payload.upc, wikidata: ex.wikidata });
+        dedup.registerAll(db, 'album', albumId, { deezer: ex.deezer != null && Number(ex.deezer) !== Number(albumId) ? ex.deezer : undefined, musicbrainz: payload.mbid, spotify: ex.spotify, itunes: ex.itunes, anghami: ex.anghami, upc: payload.upc, wikidata: ex.wikidata });
         for (const kk of ['deezer', 'musicbrainz', 'spotify', 'itunes', 'anghami']) if (ex[kk]) ix.ext.album.set(kk + ':' + ex[kk], albumId);
         if (payload.mbid) ix.albumByMbid.set(payload.mbid, albumRow(albumId));
         if (payload.upc) ix.albumByUpc.set(payload.upc, albumRow(albumId));
@@ -645,12 +683,17 @@ function run(opts = {}) {
           const sameDur = prev && num(prev.duration) != null && num(t.duration) != null && Math.abs(num(prev.duration) - num(t.duration)) <= 3;
           if (sameDur || !prev) { songSkipped++; c.songs.skipped++; return; }
         }
-        const sid = allocId('song', sEx.deezer != null ? sEx.deezer : null);
+        let sid = allocId('song', sEx.deezer != null ? sEx.deezer : null);
+        /* An appearance row on a second release references the same recording:
+           keep the identifiers in the registry only, never duplicate the unique
+           isrc/mbid columns (the existing row owns them). */
+        const takeIsrc = sh && sh.foreign ? null : sPayload.isrc;
+        const takeMbid = sh && sh.foreign ? null : sPayload.mbid;
         insSong.run({
-          id: sid, mbid: sPayload.mbid, title: sPayload.title,
+          id: sid, mbid: takeMbid, title: sPayload.title,
           slug: slugify(sPayload.title) || String(sid),
           artist_id: artistId, album_id: albumId, track_no: pos, disc_no: disc,
-          duration: sPayload.duration, genres: sPayload.genres, isrc: sPayload.isrc,
+          duration: sPayload.duration, genres: sPayload.genres, isrc: takeIsrc,
           popularity: sPayload.popularity,
         });
         songInserted++; c.songs.inserted++;

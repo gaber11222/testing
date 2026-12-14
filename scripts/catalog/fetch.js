@@ -6,6 +6,7 @@
  * Every record is written as NDJSON in data/catalog/ and is resumable.
  */
 const { OUT, ensureDir, sleep, dz, pool, slugify, Writer, shard, fs, path } = require('./lib');
+const { fold } = require('../../app/lib/normalize');
 const SEEDS = require('./seeds');
 
 const MODE = process.argv[2] || 'artists';
@@ -56,8 +57,8 @@ async function phaseArtists() {
   const resolve = async (term) => {
     const search = await dz.get('/search/artist?q=' + encodeURIComponent(term.name) + '&limit=5');
     if (!search || !search.data || !search.data.length) return null;
-    const key = term.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const best = search.data.find((a) => a.name.toLowerCase().replace(/[^a-z0-9]/g, '') === key) || search.data[0];
+    const key = fold(term.name).replace(/ /g, '');
+    const best = (key && search.data.find((a) => fold(a.name).replace(/ /g, '') === key)) || search.data[0];
     if (!best || !best.id) return null;
     if (visited.has(String(best.id))) return { artist: best, dup: true };
     const full = (await dz.get('/artist/' + best.id)) || best;
@@ -125,8 +126,8 @@ async function phaseAlbums() {
       .filter((a) => a.title)
       .sort((a, b) => rankType(a.record_type) - rankType(b.record_type))
       .filter((a) => {
-        const k = a.title.toLowerCase().trim();
-        if (seenTitles.has(k)) return false;
+        const k = fold(a.title);
+        if (!k || seenTitles.has(k)) return false;
         seenTitles.add(k);
         return true;
       })
@@ -203,8 +204,8 @@ async function phaseEnrich() {
     const search = await mbGet(`artist?query=artist:%22${encodeURIComponent(esc)}%22&fmt=json&limit=3`);
     await sleep(1100);
     if (search && search.artists && search.artists.length) {
-      const key = artist.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const best = search.artists.find((a) => (a.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') === key) || search.artists[0];
+      const key = fold(artist.name).replace(/ /g, '');
+      const best = (key && search.artists.find((a) => fold(a.name || '').replace(/ /g, '') === key)) || search.artists[0];
       if (best) {
         rec.mbid = best.id;
         rec.type = best.type || null;
