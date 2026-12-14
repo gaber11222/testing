@@ -1,5 +1,8 @@
 name: Fetch music catalog
 on:
+  push:
+    paths:
+      - 'data/trigger.txt'
   workflow_dispatch:
     inputs:
       mode:
