@@ -1,0 +1,7 @@
+node_modules/
+.gitignore.bak
+*.log
+app/node_modules/
+app/public/files/
+.DS_Store
+data/images/tmp/

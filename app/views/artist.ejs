@@ -1,0 +1,123 @@
+<%- include('partials/header') %>
+<div class="backdrop">
+  <div class="container backdrop-inner">
+    <div class="item-hero">
+      <div class="item-poster round">
+        <div class="poster round"><img src="<%= item.picture || item.wiki_image || '/static/img/empty-artist.svg' %>" alt="<%= item.name %>"></div>
+      </div>
+      <div class="item-main">
+        <h1 class="item-title"><%= item.name %></h1>
+        <div class="item-credits">
+          <% if (item.artist_type) { %><%= item.artist_type.charAt(0).toUpperCase() + item.artist_type.slice(1) %><% } %>
+          <% if (item.area) { %> · <%= item.area %><% } %>
+          <% if (item.formed) { %> · Active since <%= String(item.formed).slice(0, 4) %><% } %>
+        </div>
+        <div class="item-synopsis" style="max-width:680px">
+          <% if (item.description) { %><strong><%= item.description %></strong>. <% } %><%= item.bio || '' %>
+        </div>
+        <div class="item-stats">
+          <div class="item-stat"><div class="k">Average rating</div><div class="v"><span data-rating-for="artist-<%= item.id %>"><%= summary.count ? summary.average.toFixed(2) : '—' %></span> <%- h.stars(summary.average, {size:'sm'}) %></div></div>
+          <div class="item-stat"><div class="k">Ratings</div><div class="v" data-count-for="artist-<%= item.id %>"><%= summary.count %></div></div>
+          <div class="item-stat"><div class="k">Followers</div><div class="v"><%= h.numberFmt(item.fans) %></div></div>
+          <div class="item-stat"><div class="k">Reviews</div><div class="v"><%= reviewCount %></div></div>
+        </div>
+        <div class="item-actions">
+          <% if (user) { %>
+            <%- h.ratingWidget('artist', item.id, myRating, {cls:'lg'}) %>
+            <button class="btn btn-sm <%= inWant ? 'is-on' : '' %>" data-watch data-type="artist" data-id="<%= item.id %>"><span data-label><%= inWant ? 'In your want-to-listen' : 'Want to listen' %></span></button>
+            <button class="btn btn-sm" data-open-modal="review-modal"><%= myReview ? 'Edit review' : 'Review' %></button>
+            <button class="btn btn-sm" data-open-modal="list-modal">Add to list</button>
+            <button class="btn btn-sm" data-like="artist" data-id="<%= item.id %>">Like</button>
+          <% } else { %>
+            <a class="btn btn-green" href="/join">Sign in to rate</a>
+          <% } %>
+          <% if (item.wikipedia) { %><a class="btn btn-sm btn-outline" href="<%= item.wikipedia %>" target="_blank" rel="noopener">Wikipedia</a><% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+  <div class="container">
+    <% if (genres.length) { %><div style="margin-bottom:20px"><% genres.forEach(function (g) { %><a class="chip" href="/genre/<%= g.slug %>/"><%= g.name %></a><% }); %></div><% } %>
+
+    <div class="tabs">
+      <a href="/artist/<%= item.slug %>/" class="active">Overview</a>
+      <a href="/artist/<%= item.slug %>/albums/">Albums <span class="count"><%= albums.length %></span></a>
+      <a href="/artist/<%= item.slug %>/songs/">Songs <span class="count"><%= songTotal %></span></a>
+      <a href="/artist/<%= item.slug %>/reviews/">Reviews <span class="count"><%= reviewCount %></span></a>
+      <a href="/artist/<%= item.slug %>/listeners/">Members</a>
+    </div>
+
+    <div class="cols">
+      <div>
+        <div class="section-head"><h2>Popular songs</h2><a href="/artist/<%= item.slug %>/songs/">All songs</a></div>
+        <div class="tracklist" style="margin-bottom:30px">
+          <% topSongs.forEach(function (s, i) { %>
+            <div class="track-row">
+              <span class="track-no"><%= i + 1 %></span>
+              <span class="track-name"><a href="/song/<%= s.slug %>/"><%= s.title %></a> <span class="feat"><%= s.album_title ? '· ' + s.album_title : '' %></span></span>
+              <span class="tiny muted" style="width:58px;text-align:right"><%= h.numberFmt(s.popularity) %></span>
+              <span class="track-dur"><%= h.durationText(s.duration) %></span>
+            </div>
+          <% }); %>
+        </div>
+
+        <div class="section-head"><h2>Albums</h2><a href="/artist/<%= item.slug %>/albums/">All albums</a></div>
+        <div class="grid cols-5" style="margin-bottom:30px">
+          <% albums.slice(0, 10).forEach(function (a) { %>
+            <div class="card">
+              <a class="poster" href="/album/<%= a.slug %>/">
+                <img loading="lazy" src="<%= a.cover || '/static/img/empty.svg' %>" alt="<%= a.title %>">
+                <% if (a.album_type === 'single') { %><span class="poster-badge">Single</span><% } else if (a.album_type === 'ep') { %><span class="poster-badge">EP</span><% } %>
+              </a>
+              <div class="card-meta"><span class="card-title"><a href="/album/<%= a.slug %>/"><%= a.title %></a></span>
+                <div class="card-sub"><%= a.year || '' %><% if (a.rating_count) { %> · <%- h.stars(a.avg_rating, {size:'sm'}) %><% } %></div></div>
+            </div>
+          <% }); %>
+        </div>
+
+        <% if (reviews.length) { %>
+          <div class="section-head"><h2>Reviews</h2><a href="/artist/<%= item.slug %>/reviews/">All reviews</a></div>
+          <% reviews.forEach(function (r) { %><%- include('partials/review-card', { r: r }) %><% }); %>
+        <% } %>
+      </div>
+
+      <aside>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Artist details</div>
+          <div class="detail-list" style="grid-template-columns:1fr">
+            <div><div class="k">Type</div><div class="v"><%= item.artist_type || '—' %></div></div>
+            <div><div class="k">Origin</div><div class="v"><%= item.area || '—' %></div></div>
+            <div><div class="k">Active since</div><div class="v"><%= item.formed ? String(item.formed).slice(0,4) : '—' %></div></div>
+            <div><div class="k">Deezer fans</div><div class="v"><%= h.numberFmt(item.fans) %></div></div>
+            <div><div class="k">Albums</div><div class="v"><%= albums.length %></div></div>
+            <div><div class="k">Songs</div><div class="v"><%= songTotal %></div></div>
+            <div><div class="k">Genres</div><div class="v"><% genres.forEach(function (g) { %><a class="chip" href="/genre/<%= g.slug %>/"><%= g.name %></a><% }); %></div></div>
+          </div>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Related artists</div>
+          <% related.forEach(function (a) { %>
+            <div class="member-row">
+              <div class="poster round" style="width:32px;flex:0 0 auto"><img src="<%= a.picture || a.wiki_image || '/static/img/empty-artist.svg' %>" alt=""></div>
+              <div style="min-width:0"><a class="member-name" href="/artist/<%= a.slug %>/"><%= a.name %></a>
+                <div class="member-sub"><%= h.numberFmt(a.fans) %> fans</div></div>
+            </div>
+          <% }); %>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Members who liked this</div>
+          <% if (!likers.length) { %><p class="small muted">No likes yet.</p><% } %>
+          <% likers.forEach(function (l) { %>
+            <div class="member-row"><img class="avatar sm" src="<%= l.avatar || '/static/img/avatar-default.svg' %>" alt="">
+              <div style="min-width:0"><a class="member-name" href="/member/<%= l.username %>/"><%= l.display_name || l.username %></a></div></div>
+          <% }); %>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+<%- include('partials/item-modals', { item: item, itemType: 'artist', myReview: myReview, myRatingValue: myRating, lists: myLists }) %>
+<%- include('partials/footer') %>

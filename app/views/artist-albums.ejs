@@ -1,0 +1,29 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <p class="small muted"><a href="/artist/<%= item.slug %>/">← <%= item.name %></a></p>
+    <h1 class="page-title"><%= item.name %> — albums</h1>
+    <p class="page-sub"><%= albums.length %> releases</p>
+    <div class="tabs">
+      <a href="/artist/<%= item.slug %>/">Overview</a>
+      <a href="/artist/<%= item.slug %>/albums/" class="active">Albums</a>
+      <a href="/artist/<%= item.slug %>/songs/">Songs</a>
+      <a href="/artist/<%= item.slug %>/reviews/">Reviews</a>
+      <a href="/artist/<%= item.slug %>/listeners/">Members</a>
+    </div>
+    <div class="grid cols-6">
+      <% albums.forEach(function (a) { %>
+        <div class="card">
+          <a class="poster" href="/album/<%= a.slug %>/">
+            <img loading="lazy" src="<%= a.cover || '/static/img/empty.svg' %>" alt="<%= a.title %>">
+            <% if (a.album_type === 'single') { %><span class="poster-badge">Single</span><% } else if (a.album_type === 'ep') { %><span class="poster-badge">EP</span><% } %>
+          </a>
+          <div class="card-meta"><span class="card-title"><a href="/album/<%= a.slug %>/"><%= a.title %></a></span>
+            <div class="card-sub"><%= a.year || '' %> · <%= a.album_type %></div>
+            <div class="card-stars"><%- h.stars(a.avg_rating, {size:'sm'}) %></div></div>
+        </div>
+      <% }); %>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

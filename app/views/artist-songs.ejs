@@ -1,0 +1,32 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <p class="small muted"><a href="/artist/<%= item.slug %>/">← <%= item.name %></a></p>
+    <h1 class="page-title"><%= item.name %> — songs</h1>
+    <p class="page-sub"><%= h.numberFmt(total) %> songs</p>
+    <div class="tabs">
+      <a href="/artist/<%= item.slug %>/">Overview</a>
+      <a href="/artist/<%= item.slug %>/albums/">Albums</a>
+      <a href="/artist/<%= item.slug %>/songs/" class="active">Songs</a>
+      <a href="/artist/<%= item.slug %>/reviews/">Reviews</a>
+      <a href="/artist/<%= item.slug %>/listeners/">Members</a>
+    </div>
+    <table class="rank-table">
+      <thead><tr><th></th><th>Title</th><th class="hide-sm">Album</th><th class="hide-sm">Year</th><th class="num hide-sm">Time</th><th class="num">Popularity</th></tr></thead>
+      <tbody>
+      <% rows.forEach(function (s) { %>
+        <tr>
+          <td class="thumb"><a class="poster" href="/song/<%= s.slug %>/"><img loading="lazy" src="<%= s.cover || '/static/img/empty.svg' %>" alt=""></a></td>
+          <td><a class="t-title" href="/song/<%= s.slug %>/"><%= s.title %></a></td>
+          <td class="hide-sm"><% if (s.album_title) { %><a href="/album/<%= s.album_slug %>/"><%= s.album_title %></a><% } %></td>
+          <td class="hide-sm"><%= s.year || '' %></td>
+          <td class="num hide-sm"><%= h.durationText(s.duration) %></td>
+          <td class="num"><%= h.numberFmt(s.popularity) %></td>
+        </tr>
+      <% }); %>
+      </tbody>
+    </table>
+    <%- include('partials/pagination', { page: page, perPage: per, total: total, base: '/artist/' + item.slug + '/songs?' }) %>
+  </div>
+</div>
+<%- include('partials/footer') %>

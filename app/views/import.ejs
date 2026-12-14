@@ -1,0 +1,55 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-narrow">
+    <h1 class="page-title">Import listening history</h1>
+    <p class="page-sub">Bring your listening history from Spotify, Anghami, Apple Music or Last.fm into your FIELDER diary. Imported listens are matched against the FIELDER catalog by song title and artist.</p>
+
+    <% if (result && result.error) { %><div class="form-error"><%= result.error %></div><% } %>
+    <% if (result && result.imported !== undefined) { %>
+      <div class="flash">Imported <b><%= result.imported %></b> listens · <b><%= result.skipped %></b> skipped
+        <% if (result.unmatched && result.unmatched.length) { %><br><span class="small">Not found in the catalog: <%= result.unmatched.join('; ') %></span><% } %>
+      </div>
+    <% } %>
+
+    <form method="post" action="/import" class="panel">
+      <div class="field">
+        <label>Source</label>
+        <select name="source">
+          <option value="spotify">Spotify</option>
+          <option value="anghami">Anghami</option>
+          <option value="apple">Apple Music</option>
+          <option value="lastfm">Last.fm</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Upload an export (JSON)</label>
+        <input type="file" id="import-file" accept=".json,application/json">
+        <div class="form-hint">Spotify: account privacy → request data → <em>StreamingHistory*.json</em>. Any array of objects with title/artist fields works.</div>
+      </div>
+      <div class="field">
+        <label>…or paste it here</label>
+        <textarea name="payload" id="import-payload" rows="10" placeholder='[{"title":"Weird Fishes/Arpeggi","artist":"Radiohead","played_at":"2026-05-04"},…]'></textarea>
+      </div>
+      <button class="btn btn-green" type="submit">Import listens</button>
+    </form>
+
+    <h3 style="margin-top:28px">Import history</h3>
+    <% if (!jobs.length) { %><p class="small muted">No imports yet.</p><% } %>
+    <% jobs.forEach(function (j) { %>
+      <div class="member-row">
+        <span class="pill <%= j.status === 'complete' ? 'green' : j.status === 'failed' ? 'orange' : '' %>"><%= j.status %></span>
+        <div style="flex:1"><b style="color:#fff;text-transform:capitalize"><%= j.source %></b><div class="member-sub"><%= j.imported %> imported · <%= j.skipped %> skipped · <%= h.timeAgo(j.created_at) %> ago</div>
+          <% if (j.detail) { %><div class="tiny muted"><%= j.detail %></div><% } %></div>
+      </div>
+    <% }); %>
+  </div>
+</div>
+<script>
+document.getElementById('import-file').addEventListener('change', function (e) {
+  var f = e.target.files[0]; if (!f) return;
+  var r = new FileReader();
+  r.onload = function () { document.getElementById('import-payload').value = r.result; };
+  r.readAsText(f);
+});
+</script>
+<%- include('partials/footer') %>

@@ -1,0 +1,24 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <h1 class="page-title">Members</h1>
+    <p class="page-sub"><%= h.numberFmt(total) %> members sharing their listening</p>
+    <form action="/members" method="get" class="flex" style="margin-bottom:22px;max-width:360px">
+      <input type="text" name="q" value="<%= q %>" placeholder="Find a member by username…">
+      <button class="btn">Search</button>
+    </form>
+    <div class="grid cols-4">
+      <% rows.forEach(function (m) { %>
+        <div class="panel" style="text-align:center;padding:18px 14px">
+          <% if (m.avatar) { %><img class="avatar lg" style="margin:0 auto 10px" src="<%= m.avatar %>" alt="">
+          <% } else { %><span class="avatar lg" style="margin:0 auto 10px;background:<%= h.colorFor(m.username) %>"><%= h.initials(m.display_name || m.username) %></span><% } %>
+          <a class="member-name" href="/member/<%= m.username %>/"><%= m.display_name || m.username %></a>
+          <div class="member-sub">@<%= m.username %> · <%= m.rated %> ratings</div>
+          <% if (user && user.id !== m.id) { %><button class="btn btn-sm btn-outline" style="margin-top:8px" data-follow="<%= m.id %>">Follow</button><% } %>
+        </div>
+      <% }); %>
+    </div>
+    <%- include('partials/pagination', { page: page, perPage: per, total: total, base: '/members?q=' + q }) %>
+  </div>
+</div>
+<%- include('partials/footer') %>

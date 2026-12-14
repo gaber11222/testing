@@ -1,0 +1,25 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <h1 class="page-title">Listening diary</h1>
+    <p class="page-sub">Recent listens logged across FIELDER</p>
+    <div class="tabs">
+      <a href="/diary/" class="active">Everyone</a>
+      <% if (user) { %><a href="/diary/<%= user.username %>/">Your diary</a><% } %>
+      <a href="/activity/">Activity</a>
+    </div>
+    <% if (!entries.length) { %><div class="empty"><strong>Nothing logged yet</strong></div><% } %>
+    <% entries.forEach(function (d) { %>
+      <div class="list-item-row">
+        <div class="poster" style="width:44px;flex:0 0 auto"><img src="<%= d.cover || '/static/img/empty.svg' %>" alt=""></div>
+        <div class="list-item-body">
+          <div><a href="/member/<%= d.username %>/"><%= d.display_name || d.username %></a> <span class="muted small">listened to</span> <a class="card-title" href="/<%= d.item_type %>/<%= d.item_slug %>/"><%= d.item_title %></a>
+            <span class="tiny muted">· <%= h.dateLong(d.listened_on) %></span></div>
+          <% if (d.rating) { %><div class="card-stars"><%- h.stars(d.rating, {size:'sm'}) %></div><% } %>
+        </div>
+      </div>
+    <% }); %>
+    <%- include('partials/pagination', { page: page, perPage: 40, total: Math.max(entries.length, page * 40), base: '/diary/' }) %>
+  </div>
+</div>
+<%- include('partials/footer') %>

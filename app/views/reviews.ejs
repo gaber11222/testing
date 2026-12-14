@@ -1,0 +1,18 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <h1 class="page-title"><%= typeof heading !== 'undefined' ? heading : 'Reviews' %></h1>
+    <p class="page-sub"><%= h.numberFmt(total) %> reviews from the community</p>
+    <div class="sort-bar">
+      <span class="label">Period</span>
+      <a href="/reviews/popular/this/week/" class="<%= !path.includes('month') && !path.includes('year') ? 'active' : '' %>">This week</a>
+      <a href="/reviews/popular/this/month/" class="<%= path.includes('month') ? 'active' : '' %>">This month</a>
+      <a href="/reviews/popular/this/year/" class="<%= path.includes('year') ? 'active' : '' %>">This year</a>
+      <a href="/reviews?sort=recent">All reviews</a>
+    </div>
+    <% if (!rows.length) { %><div class="empty"><strong>No reviews yet</strong></div><% } %>
+    <% rows.forEach(function (r) { %><%- include('partials/review-card', { r: r }) %><% }); %>
+    <%- include('partials/pagination', { page: page, perPage: per, total: total, base: '/reviews?' }) %>
+  </div>
+</div>
+<%- include('partials/footer') %>

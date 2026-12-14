@@ -1,0 +1,25 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-narrow">
+    <p class="small muted"><a href="/artist/<%= item.slug %>/">← <%= item.name %></a></p>
+    <h1 class="page-title">Members who rated <%= item.name %></h1>
+    <p class="page-sub"><%= rows.length %> members</p>
+    <div class="tabs">
+      <a href="/artist/<%= item.slug %>/">Overview</a>
+      <a href="/artist/<%= item.slug %>/albums/">Albums</a>
+      <a href="/artist/<%= item.slug %>/songs/">Songs</a>
+      <a href="/artist/<%= item.slug %>/reviews/">Reviews</a>
+      <a href="/artist/<%= item.slug %>/listeners/" class="active">Members</a>
+    </div>
+    <% rows.forEach(function (m) { %>
+      <div class="member-row" style="padding:12px 0">
+        <img class="avatar" src="<%= m.avatar || '/static/img/avatar-default.svg' %>" alt="">
+        <div style="flex:1;min-width:0"><a class="member-name" href="/member/<%= m.username %>/"><%= m.display_name || m.username %></a>
+          <div class="member-sub">@<%= m.username %></div></div>
+        <%- h.stars(m.rating, {size:'sm'}) %>
+      </div>
+    <% }); %>
+    <% if (!rows.length) { %><div class="empty"><strong>No ratings yet</strong>Be the first to rate this artist.</div><% } %>
+  </div>
+</div>
+<%- include('partials/footer') %>

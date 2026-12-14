@@ -1,0 +1,29 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <h1 class="page-title"><%= member.display_name || member.username %>'s listening diary</h1>
+    <p class="page-sub">Every listen logged<% if (!isSelf) { %> (public entries only)<% } %> · <a href="/member/<%= member.username %>/">Back to profile</a></p>
+    <div class="tabs">
+      <a href="/diary/<%= member.username %>/" class="active">Diary</a>
+      <a href="/member/<%= member.username %>/?tab=stats">Statistics</a>
+      <a href="/watchlist/<%= member.username %>/">Want to listen</a>
+    </div>
+    <% if (!entries.length) { %><div class="empty"><strong>No listens logged yet</strong><% if (isSelf) { %>Log a song or album from its page to start your diary.<% } %></div><% } %>
+    <% var lastMonth = null; entries.forEach(function (d) { %>
+      <% var m = String(d.listened_on).slice(0, 7); %>
+      <% if (m !== lastMonth) { lastMonth = m; %><div class="disc-label" style="font-size:12px;padding-top:18px"><%= new Date(d.listened_on + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) %></div><% } %>
+      <div class="list-item-row">
+        <div class="list-pos" style="font-size:11px;padding-top:16px"><%= h.dateNumeric(d.listened_on) %></div>
+        <div class="poster" style="width:46px;flex:0 0 auto"><img src="<%= d.cover || '/static/img/empty.svg' %>" alt=""></div>
+        <div class="list-item-body">
+          <div><a class="card-title" href="/<%= d.item_type %>/<%= d.item_slug %>/"><%= d.item_title %></a> <span class="tiny muted" style="text-transform:uppercase;letter-spacing:.06em"><%= d.item_type %></span>
+          <% if (d.relisten) { %><span class="badge-rewatch">Relisten</span><% } %></div>
+          <% if (d.rating) { %><div class="card-stars"><%- h.stars(d.rating, {size:'sm'}) %></div><% } %>
+          <% if (d.note) { %><div class="small muted" style="margin-top:4px"><%= d.note %></div><% } %>
+        </div>
+      </div>
+    <% }); %>
+    <%- include('partials/pagination', { page: page, perPage: 40, total: Math.max(entries.length, page * 40 + (entries.length === 40 ? 1 : 0)), base: '/diary/' + member.username + '/' }) %>
+  </div>
+</div>
+<%- include('partials/footer') %>

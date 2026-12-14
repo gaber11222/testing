@@ -1,0 +1,19 @@
+<%- include('partials/header') %>
+<section class="hero"><div class="container-narrow hero-inner" style="text-align:center;padding:70px 24px">
+  <h1 style="max-width:none">Welcome to FIELDER, <%= user.username %>.</h1>
+  <p class="lead" style="margin:0 auto 26px">Here's how to get the most out of it.</p>
+</div></section>
+<div class="page">
+  <div class="container-narrow">
+    <ul class="feature-list" style="grid-template-columns:1fr">
+      <li><a href="/albums/">Rate a few albums</a> — click the stars on any song, album or artist page. Ratings accept half stars.</li>
+      <li><a href="/search">Search the catalog</a> — over <%= h.numberFmt(siteStats.songs) %> songs, <%= h.numberFmt(siteStats.albums) %> albums and <%= h.numberFmt(siteStats.artists) %> artists.</li>
+      <li><a href="/log">Log a listen</a> — your diary keeps every entry, with an optional note and rating.</li>
+      <li><a href="/members/">Follow members</a> — their reviews and ratings show up on your home page.</li>
+      <li><a href="/lists/new">Start a list</a> — collect songs, albums and artists on any theme.</li>
+      <li><a href="/import">Import your history</a> from Spotify, Anghami, Apple Music or Last.fm.</li>
+    </ul>
+    <div class="flex" style="margin-top:24px"><a class="btn btn-green" href="/">Go to your home page</a><a class="btn btn-outline" href="/settings">Set up your profile</a></div>
+  </div>
+</div>
+<%- include('partials/footer') %>

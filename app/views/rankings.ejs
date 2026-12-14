@@ -1,0 +1,35 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <h1 class="page-title"><%= heading %></h1>
+    <p class="page-sub"><%= mode === 'top' ? 'Ranked by member ratings (minimum rating count applied)' : 'Ranked by how many members have rated each entry' %></p>
+    <div class="sort-bar">
+      <span class="label">Rankings</span>
+      <a href="/albums/top-rated/">Top albums</a>
+      <a href="/songs/top-rated/">Top songs</a>
+      <a href="/artists/top-rated/">Top artists</a>
+      <a href="/songs/popular/">Popular songs</a>
+      <a href="/artists/popular/">Popular artists</a>
+      <a href="/charts/">Charts</a>
+    </div>
+    <table class="rank-table">
+      <thead><tr><th class="rank">#</th><th></th><th>Title</th><th class="hide-sm"><%= type === 'artist' ? 'Origin' : 'Artist' %></th><th class="num">Average</th><th class="num">Ratings</th></tr></thead>
+      <tbody>
+      <% rows.forEach(function (r, i) { %>
+        <tr>
+          <td class="rank"><%= i + 1 %></td>
+          <td class="thumb"><a class="poster <%= type === 'artist' ? 'round' : '' %>" href="/<%= type %>/<%= r.slug %>/">
+            <img loading="lazy" src="<%= (type === 'artist' ? (r.picture || r.wiki_image) : r.cover) || (type === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt=""></a></td>
+          <td><a class="t-title" href="/<%= type %>/<%= r.slug %>/"><%= r.title || r.name %></a>
+            <% if (r.year) { %><span class="tiny muted"> · <%= r.year %></span><% } %></td>
+          <td class="hide-sm"><%= type === 'artist' ? (r.area || '—') : (r.artist_name || '') %></td>
+          <td class="num"><span style="color:#fff"><%= r.avg_rating ? r.avg_rating.toFixed(2) : '—' %></span> <%- h.stars(r.avg_rating, {size:'sm'}) %></td>
+          <td class="num"><%= r.rating_count || 0 %></td>
+        </tr>
+      <% }); %>
+      </tbody>
+    </table>
+    <% if (!rows.length) { %><div class="empty"><strong>No rankings yet</strong></div><% } %>
+  </div>
+</div>
+<%- include('partials/footer') %>

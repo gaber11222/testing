@@ -1,0 +1,31 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-narrow">
+    <p class="small muted"><a href="/album/<%= item.slug %>/">← <%= item.title %></a></p>
+    <h1 class="page-title"><%= item.title %> — details</h1>
+    <p class="page-sub">Release details for this album</p>
+    <div class="panel">
+      <div class="detail-list">
+        <div><div class="k">Artist</div><div class="v"><a href="/artist/<%= artist.slug %>/"><%= artist.name %></a></div></div>
+        <div><div class="k">Type</div><div class="v"><%= item.album_type %></div></div>
+        <div><div class="k">Release date</div><div class="v"><%= item.release_date ? h.dateLong(item.release_date) : '—' %></div></div>
+        <div><div class="k">Label</div><div class="v"><%= item.label || '—' %></div></div>
+        <div><div class="k">Tracks</div><div class="v"><%= tracks.length %></div></div>
+        <div><div class="k">Total length</div><div class="v"><%= h.durationLong(item.duration) || '—' %></div></div>
+        <div><div class="k">Genres</div><div class="v"><% itemGenres.forEach(function (g) { %><a class="chip" href="/genre/<%= g.slug %>/"><%= g.name %></a><% }); %></div></div>
+        <div><div class="k">UPC</div><div class="v"><%= item.upc || '—' %></div></div>
+        <div><div class="k">Source ID</div><div class="v">deezer:<%= item.id %></div></div>
+        <div><div class="k">Ratings</div><div class="v"><%= summary.count %> (<%= summary.count ? summary.average.toFixed(2) : '—' %> avg)</div></div>
+      </div>
+    </div>
+    <h2 style="margin-top:26px">Track listing</h2>
+    <div class="tracklist">
+      <% tracks.forEach(function (t) { %>
+        <div class="track-row"><span class="track-no"><%= t.track_no %></span>
+          <span class="track-name"><a href="/song/<%= t.slug %>/"><%= t.title %></a></span>
+          <span class="track-dur"><%= h.durationText(t.duration) %></span></div>
+      <% }); %>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

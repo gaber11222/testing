@@ -1,0 +1,36 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <div class="between" style="align-items:flex-start">
+      <div>
+        <h1 class="page-title"><%= list.title %></h1>
+        <p class="page-sub">
+          by <a href="/member/<%= list.username %>/"><%= list.display_name || list.username %></a>
+          · <%= items.length %> items · updated <%= h.dateLong(list.updated_at) %>
+          <% if (list.is_private) { %>· <span class="pill">Private</span><% } %>
+        </p>
+      </div>
+      <div class="flex">
+        <% if (user) { %><button class="btn btn-sm <%= liked ? 'is-on' : '' %>" data-like="list" data-id="<%= list.id %>">♥ <span data-like-count><%= likeCount || '' %></span> Like</button><% } %>
+        <% if (isOwner) { %><a class="btn btn-outline btn-sm" href="/<%= list.username %>/list/<%= list.slug %>/edit">Edit</a><% } %>
+      </div>
+    </div>
+    <% if (list.description) { %><p class="muted" style="max-width:680px"><%= list.description %></p><% } %>
+    <% if (list.tags) { %><div style="margin:12px 0"><% String(list.tags).split(',').forEach(function (t) { %><span class="chip"><%= t.trim() %></span><% }); %></div><% } %>
+
+    <% if (!items.length) { %><div class="empty"><strong>This list is empty</strong><% if (isOwner) { %><a href="/<%= list.username %>/list/<%= list.slug %>/edit">Add something</a><% } %></div><% } %>
+    <% items.forEach(function (it, i) { %>
+      <div class="list-item-row">
+        <% if (list.is_ranked) { %><div class="list-pos"><%= i + 1 %></div><% } %>
+        <div class="poster" style="width:56px;flex:0 0 auto"><img loading="lazy" src="<%= it.image || '/static/img/empty.svg' %>" alt=""></div>
+        <div class="list-item-body">
+          <a class="card-title" style="font-size:15px" href="/<%= it.item_type %>/<%= it.slug %>/"><%= it.title %></a>
+          <div class="card-sub"><%= it.artist_name || '' %><span class="tiny muted" style="text-transform:uppercase;letter-spacing:.06em"> · <%= it.item_type %></span></div>
+          <% if (it.avg_rating) { %><div class="card-stars"><%- h.stars(it.avg_rating, {size:'sm'}) %> <span class="tiny muted"><%= it.rating_count %></span></div><% } %>
+          <% if (it.note) { %><div class="small muted" style="margin-top:5px"><%= it.note %></div><% } %>
+        </div>
+      </div>
+    <% }); %>
+  </div>
+</div>
+<%- include('partials/footer') %>

@@ -1,0 +1,64 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-narrow">
+    <p class="small muted"><a href="/<%= review.item_type %>/<%= item.slug %>/">← Back to <%= item.title || item.name %></a></p>
+    <div class="panel" style="margin-top:10px">
+      <div class="flex" style="align-items:flex-start;gap:16px">
+        <div class="poster" style="width:92px;flex:0 0 auto"><img src="<%= item.image || '/static/img/empty.svg' %>" alt=""></div>
+        <div style="flex:1;min-width:0">
+          <a href="/<%= review.item_type %>/<%= item.slug %>/" style="color:#fff;font-size:20px;font-weight:800;letter-spacing:-.01em"><%= item.title || item.name %></a>
+          <div class="small muted" style="margin-top:2px"><%= review.item_type.charAt(0).toUpperCase() + review.item_type.slice(1) %><%= item.artist ? ' · ' + item.artist.name : '' %></div>
+          <div class="flex" style="margin-top:8px;gap:10px">
+            <img class="avatar sm" src="<%= review.avatar || '/static/img/avatar-default.svg' %>" alt="">
+            <a href="/member/<%= review.username %>/"><b style="color:#fff"><%= review.display_name || review.username %></b></a>
+            <%- h.stars(review.rating) %>
+            <span class="tiny muted"><%= h.dateLong(review.created_at) %></span>
+          </div>
+        </div>
+      </div>
+      <div class="review-body" style="margin-top:18px;font-size:14.5px">
+        <p><%= review.body %></p>
+      </div>
+      <div class="review-foot">
+        <button data-like="review" data-id="<%= review.id %>" class="<%= liked ? 'liked' : '' %>">
+          <svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.7-9.5-9A5.4 5.4 0 0 1 12 6a5.4 5.4 0 0 1 9.5 6c-2 4.3-9.5 9-9.5 9z"/></svg>
+          <span data-like-count><%= likeCount || '' %></span> Like
+        </button>
+        <span><%= comments.length %> comments</span>
+        <% if (user && user.id === review.user_id) { %>
+          <a href="/<%= user.username %>/review/<%= review.id %>/?delete=1" onclick="return confirm('Delete this review?')">Delete</a>
+        <% } %>
+      </div>
+    </div>
+
+    <h3 style="margin-top:26px">Comments</h3>
+    <div class="panel">
+      <div data-comments="<%= review.id %>">
+        <% comments.forEach(function (c) { %>
+          <div class="comment">
+            <img class="avatar sm" src="<%= c.avatar || '/static/img/avatar-default.svg' %>" alt="">
+            <div class="comment-body">
+              <div class="comment-meta"><a href="/member/<%= c.username %>/"><%= c.display_name || c.username %></a> · <%= h.timeAgo(c.created_at) %></div>
+              <%= c.body %>
+            </div>
+          </div>
+        <% }); %>
+        <% if (!comments.length) { %><p class="small muted">No comments yet. Start the conversation.</p><% } %>
+      </div>
+      <% if (user) { %>
+      <form data-comment-form="<%= review.id %>" style="margin-top:14px;display:flex;gap:8px">
+        <input name="body" placeholder="Add a comment…" autocomplete="off">
+        <button class="btn btn-sm btn-green" type="submit">Post</button>
+      </form>
+      <% } else { %>
+      <p class="small muted" style="margin:12px 0 0"><a href="/signin">Sign in</a> to comment.</p>
+      <% } %>
+    </div>
+
+    <% if (others.length) { %>
+      <h3 style="margin-top:26px">More from <%= review.display_name || review.username %></h3>
+      <% others.forEach(function (r) { %><%- include('partials/review-card', { r: r }) %><% }); %>
+    <% } %>
+  </div>
+</div>
+<%- include('partials/footer') %>

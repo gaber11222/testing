@@ -1,0 +1,36 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <h1 class="page-title">Charts</h1>
+    <p class="page-sub">What FIELDER is listening to and putting on lists</p>
+    <div class="two-col">
+      <div>
+        <div class="section-head"><h2>Most logged</h2></div>
+        <table class="rank-table">
+          <tbody>
+          <% mostLogged.forEach(function (r, i) { %>
+            <tr><td class="rank"><%= i + 1 %></td>
+              <td class="thumb"><a class="poster" href="/<%= r.item_type %>/<%= r.slug %>/"><img loading="lazy" src="<%= r.image || '/static/img/empty.svg' %>" alt=""></a></td>
+              <td><a class="t-title" href="/<%= r.item_type %>/<%= r.slug %>/"><%= r.title %></a> <span class="tiny muted"><%= r.item_type %></span></td>
+              <td class="num"><%= r.c %></td></tr>
+          <% }); %>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <div class="section-head"><h2>Most listed</h2></div>
+        <table class="rank-table">
+          <tbody>
+          <% mostListed.forEach(function (r, i) { %>
+            <tr><td class="rank"><%= i + 1 %></td>
+              <td class="thumb"><a class="poster" href="/<%= r.item_type %>/<%= r.slug %>/"><img loading="lazy" src="<%= r.image || '/static/img/empty.svg' %>" alt=""></a></td>
+              <td><a class="t-title" href="/<%= r.item_type %>/<%= r.slug %>/"><%= r.title %></a> <span class="tiny muted"><%= r.item_type %></span></td>
+              <td class="num"><%= r.c %></td></tr>
+          <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

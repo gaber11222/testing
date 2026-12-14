@@ -1,0 +1,16 @@
+<%- include('partials/header') %>
+<section class="hero"><div class="container-narrow hero-inner" style="padding:56px 24px">
+  <h1 style="max-width:none">FIELDER Pro</h1>
+  <p class="lead">Everything in FIELDER — statistics, unlimited lists, detailed diary history and charts — is free for every member. No paywall, no ads.</p>
+  <a class="btn btn-green btn-lg" href="/join">Join FIELDER</a>
+</div></section>
+<div class="page"><div class="container-narrow">
+  <div class="stat-grid">
+    <div class="stat-box"><div class="num">∞</div><div class="lbl">Lists</div></div>
+    <div class="stat-box"><div class="num">∞</div><div class="lbl">Diary entries</div></div>
+    <div class="stat-box"><div class="num">✓</div><div class="lbl">Statistics</div></div>
+    <div class="stat-box"><div class="num">✓</div><div class="lbl">Imports</div></div>
+  </div>
+  <p style="margin-top:20px"><a class="btn btn-outline" href="/member/<%= user ? user.username : '' %>/?tab=stats">See your statistics</a></p>
+</div></div>
+<%- include('partials/footer') %>

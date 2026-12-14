@@ -1,0 +1,19 @@
+<div class="list-card">
+  <a href="/<%= l.username %>/list/<%= l.slug %>/" style="display:block">
+    <div class="list-covers">
+      <% (l.covers || []).slice(0, 4).forEach(function (c) { %>
+        <div class="poster"><% if (c.image) { %><img loading="lazy" src="<%= c.image %>" alt=""><% } else { %><span class="ph">♪</span><% } %></div>
+      <% }); %>
+      <% for (var i = (l.covers || []).length; i < 4; i++) { %><div class="poster"><span class="ph">♪</span></div><% } %>
+    </div>
+  </a>
+  <div class="list-card-body">
+    <a class="list-title" href="/<%= l.username %>/list/<%= l.slug %>/"><%= l.title %></a>
+    <% if (l.description) { %><div class="list-desc"><%= String(l.description).slice(0, 110) %></div><% } %>
+    <div class="list-meta">
+      <span><%= l.item_count %> items</span>
+      <span>by <a href="/member/<%= l.username %>/"><%= l.display_name || l.username %></a></span>
+      <% if (l.is_private) { %><span class="pill">Private</span><% } %>
+    </div>
+  </div>
+</div>

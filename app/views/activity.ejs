@@ -1,0 +1,27 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <h1 class="page-title">Activity</h1>
+    <p class="page-sub">What FIELDER members are doing right now</p>
+    <div class="panel">
+      <% if (!rows.length) { %><div class="empty"><strong>No activity yet</strong></div><% } %>
+      <% rows.forEach(function (a) { %>
+        <div class="activity-row">
+          <a href="/member/<%= a.username %>/"><img class="avatar sm" src="<%= a.avatar || '/static/img/avatar-default.svg' %>" alt=""></a>
+          <div class="activity-body">
+            <div class="activity-text">
+              <a href="/member/<%= a.username %>/"><%= a.display_name || a.username %></a>
+              <span class="verb"><%= a.verb %></span>
+              <% if (a.item_type) { %><a href="/<%= a.item_type %>/<%= a.item_slug %>/"><%= a.item_title %></a><% } %>
+              <% if (a.ref_id && a.verb.indexOf('review') >= 0) { %><a class="small" href="/<%= a.username %>/review/<%= a.ref_id %>/">their review</a><% } %>
+              <span class="activity-time"><%= h.timeAgo(a.created_at) %></span>
+            </div>
+            <% if (a.rating) { %><div class="card-stars"><%- h.stars(a.rating, {size:'sm'}) %></div><% } %>
+          </div>
+        </div>
+      <% }); %>
+    </div>
+    <%- include('partials/pagination', { page: page, perPage: 40, total: Math.max(rows.length, page * 40), base: '/activity/' }) %>
+  </div>
+</div>
+<%- include('partials/footer') %>

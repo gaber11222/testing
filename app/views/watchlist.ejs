@@ -1,0 +1,18 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <h1 class="page-title"><%= member.display_name || member.username %>'s want to listen</h1>
+    <p class="page-sub"><%= rows.length %> items · <a href="/member/<%= member.username %>/">Back to profile</a></p>
+    <% if (!rows.length) { %><div class="empty"><strong>Nothing here yet</strong>Use the "Want to listen" button on any song, album or artist.</div><% } %>
+    <div class="grid cols-6">
+      <% rows.forEach(function (w) { %>
+        <div class="card">
+          <a class="poster" href="/<%= w.item_type %>/<%= w.slug %>/"><img src="<%= w.image || '/static/img/empty.svg' %>" alt="<%= w.title %>"></a>
+          <div class="card-meta"><span class="card-title"><a href="/<%= w.item_type %>/<%= w.slug %>/"><%= w.title %></a></span>
+            <div class="card-sub"><%= w.artist_name || w.item_type %></div></div>
+        </div>
+      <% }); %>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

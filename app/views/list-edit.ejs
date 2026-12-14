@@ -1,0 +1,64 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <h1 class="page-title"><%= list ? 'Edit list' : 'Start a list' %></h1>
+    <p class="page-sub">Lists collect songs, albums and artists on any theme — ranked or not, public or private.</p>
+    <% if (error) { %><div class="form-error"><%= error %></div><% } %>
+    <form method="post" action="<%= list ? '/' + user.username + '/list/' + list.slug + '/edit' : '/lists/new' %>" class="panel" style="margin-bottom:24px">
+      <div class="field"><label>Title</label><input type="text" name="title" value="<%= list ? list.title : '' %>" required maxlength="100" placeholder="e.g. Perfect albums for night drives"></div>
+      <div class="field"><label>Description</label><textarea name="description" rows="3" placeholder="What's the idea behind this list?"><%= list ? (list.description || '') : '' %></textarea></div>
+      <div class="field"><label>Tags</label><input type="text" name="tags" value="<%= list ? (list.tags || '') : '' %>" placeholder="jazz, late night, 2010s"></div>
+      <div class="flex" style="gap:20px;margin-bottom:16px">
+        <label class="checkbox"><input type="checkbox" name="is_ranked" value="1" <%= !list || list.is_ranked ? 'checked' : '' %>> Ranked list</label>
+        <label class="checkbox"><input type="checkbox" name="is_private" value="1" <%= list && list.is_private ? 'checked' : '' %>> Private list</label>
+      </div>
+      <button class="btn btn-green" type="submit"><%= list ? 'Save changes' : 'Create list' %></button>
+    </form>
+
+    <% if (list) { %>
+      <h3>Items</h3>
+      <div class="panel" style="margin-bottom:18px">
+        <% if (!items.length) { %><p class="small muted">No items yet — search below to add songs, albums or artists.</p><% } %>
+        <% items.forEach(function (it, i) { %>
+          <div class="member-row">
+            <span class="list-pos" style="padding-top:0;width:20px"><%= i + 1 %></span>
+            <div class="poster" style="width:36px"><img src="<%= it.image || '/static/img/empty.svg' %>" alt=""></div>
+            <div style="flex:1;min-width:0"><a class="member-name" href="/<%= it.item_type %>/<%= it.slug %>/"><%= it.title %></a>
+              <div class="member-sub"><%= it.item_type %><%= it.artist_name ? ' · ' + it.artist_name : '' %></div></div>
+            <form method="post" action="/<%= user.username %>/list/<%= list.slug %>/remove">
+              <input type="hidden" name="item_type" value="<%= it.item_type %>">
+              <input type="hidden" name="item_id" value="<%= it.item_id %>">
+              <button class="btn btn-sm btn-outline">Remove</button>
+            </form>
+          </div>
+        <% }); %>
+      </div>
+
+      <h3>Add items</h3>
+      <div class="panel">
+        <form action="/<%= user.username %>/list/<%= list.slug %>/add" method="get" style="display:flex;gap:8px;margin-bottom:12px">
+          <input type="text" name="q" value="<%= query.q || '' %>" placeholder="Search for a song, album or artist…">
+          <button class="btn">Search</button>
+        </form>
+        <% if (results && results.length) { %>
+          <% results.forEach(function (r) { %>
+            <div class="member-row">
+              <div class="poster" style="width:36px"><img src="<%= r.image || '/static/img/empty.svg' %>" alt=""></div>
+              <div style="flex:1;min-width:0"><a class="member-name" href="/<%= r.item_type %>/<%= r.slug %>/"><%= r.title %></a>
+                <div class="member-sub"><%= r.item_type %><%= r.sub ? ' · ' + r.sub : '' %></div></div>
+              <form method="post" action="/<%= user.username %>/list/<%= list.slug %>/add">
+                <input type="hidden" name="item_type" value="<%= r.item_type %>">
+                <input type="hidden" name="item_id" value="<%= r.id %>">
+                <button class="btn btn-sm btn-green">Add</button>
+              </form>
+            </div>
+          <% }); %>
+        <% } %>
+      </div>
+      <form method="post" action="/<%= user.username %>/list/<%= list.slug %>/delete" style="margin-top:20px" onsubmit="return confirm('Delete this list?')">
+        <button class="btn btn-outline btn-sm">Delete list</button>
+      </form>
+    <% } %>
+  </div>
+</div>
+<%- include('partials/footer') %>

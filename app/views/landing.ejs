@@ -1,0 +1,66 @@
+<%- include('partials/header') %>
+<section class="hero">
+  <div class="container-wide hero-inner">
+    <h1>Track the music you listen to. Save what you want to hear. Tell your friends what's good.</h1>
+    <p class="lead">FIELDER is your social music diary — for songs, albums and artists. Rate on a five-star scale, write reviews, keep a listening diary and build lists.</p>
+    <div class="hero-actions">
+      <a class="btn btn-green btn-lg" href="/join">Get started — it's free!</a>
+      <a class="btn btn-outline btn-lg" href="/signin">Sign in</a>
+      <form action="/search" method="get" style="flex:1;min-width:260px;max-width:420px">
+        <div class="search-big">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4.2-4.2"></path></svg>
+          <input type="text" name="q" placeholder="Search for a song, album or artist…">
+        </div>
+      </form>
+    </div>
+    <div class="hero-strip">
+      <% heroItems.forEach(function (it) { %>
+        <a class="poster" href="/<%= it.item_type %>/<%= it.slug %>/" title="<%= it.title %>">
+          <img src="<%= it.image || '/static/img/empty.svg' %>" alt="<%= it.title %>">
+        </a>
+      <% }); %>
+    </div>
+    <div class="stats-strip" style="margin-top:28px">
+      <div><b><%= h.numberFmt(stats.songs) %></b>songs</div>
+      <div><b><%= h.numberFmt(stats.albums) %></b>albums</div>
+      <div><b><%= h.numberFmt(stats.artists) %></b>artists</div>
+      <div><b><%= h.numberFmt(stats.ratings) %></b>ratings</div>
+      <div><b><%= h.numberFmt(stats.reviews) %></b>reviews</div>
+      <div><b><%= h.numberFmt(stats.diary) %></b>listens logged</div>
+    </div>
+  </div>
+</section>
+
+<div class="section">
+  <div class="container-wide">
+    <h2 class="big-title">FIELDER lets you…</h2>
+    <ul class="feature-list" style="margin-top:20px">
+      <li><a href="/join">Keep track of every song and album you've ever listened to</a> (or just start from the day you join)</li>
+      <li><a href="/join">Show some love for your favorite songs, albums, lists and reviews</a> with a "like"</li>
+      <li><a href="/join">Write and share reviews</a>, and follow friends and other members to read theirs</li>
+      <li><a href="/join">Rate each song, album and artist on a five-star scale</a> (with halves) to record and share your reaction</li>
+      <li><a href="/join">Keep a diary of your listening</a> and see your statistics</li>
+      <li><a href="/join">Compile and share lists</a> of music on any topic and keep a want-to-listen list</li>
+    </ul>
+  </div>
+</div>
+
+<div class="section">
+  <div class="container-wide">
+    <div class="section-head"><h2 class="big-title" style="color:#fff;text-transform:none;letter-spacing:-.02em;font-size:22px">Just Reviewed…</h2><a href="/reviews/">More reviews</a></div>
+    <div class="two-col">
+      <% popularReviews.slice(0, 6).forEach(function (r) { %><%- include('partials/review-card', { r: r }) %><% }); %>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="container-wide">
+    <h2 class="big-title">Write and share reviews. Compile your own lists. Share your life in music.</h2>
+    <p class="muted" style="margin-top:6px">Below are some popular reviews and lists from this week. <a href="/join">Sign up</a> to create your own.</p>
+    <div class="grid cols-3" style="margin-top:24px;gap:20px">
+      <% popularLists.forEach(function (l) { %><%- include('partials/list-card', { l: l }) %><% }); %>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>
