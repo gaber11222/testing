@@ -1,0 +1,38 @@
+name: Fetch music catalog
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'fetch or test'
+        required: false
+        default: 'fetch'
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Connectivity test
+        run: |
+          node -e "fetch('https://api.deezer.com/genre').then(r=>r.json()).then(j=>console.log('deezer genres', j.data.length)).catch(e=>{console.error(e);process.exit(1)})"
+          node -e "fetch('https://musicbrainz.org/ws/2/artist?query=radiohead&fmt=json',{headers:{'User-Agent':'FIELDER/1.0 (fieldeer@example.com)'}}).then(r=>r.json()).then(j=>console.log('mb', j.count)).catch(e=>{console.error(e);process.exit(1)})"
+      - name: Write probe artifact
+        run: |
+          mkdir -p data
+          date -u > data/probe.txt
+          echo ok >> data/probe.txt
+      - name: Commit probe
+        run: |
+          git config user.name "FIELDER Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/probe.txt
+          git commit -m "chore: catalog pipeline connectivity probe" || echo "nothing to commit"
+          git push
