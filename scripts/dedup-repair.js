@@ -402,6 +402,22 @@ function badEnrichMbids() {
   return out;
 }
 
+/* Expansion artists (id >= 2e9) that carry no album and no user reference are
+ * discovery noise — e.g. MusicBrainz country browsing that never yielded a
+ * release with tracks.  The importer skips such artists too, so pruning here
+ * does not break re-import stability.  Base-catalog artists (id < 2e9) are
+ * never touched. */
+function findEmptyArtists() {
+  return db.prepare(`SELECT a.id, a.name, a.source FROM artists a
+    WHERE a.id >= 2000000000
+      AND NOT EXISTS (SELECT 1 FROM albums al WHERE al.artist_id=a.id)
+      AND NOT EXISTS (SELECT 1 FROM songs s WHERE s.artist_id=a.id)
+      AND NOT EXISTS (SELECT 1 FROM song_artists sa WHERE sa.artist_id=a.id)
+      AND NOT EXISTS (SELECT 1 FROM album_artists aa WHERE aa.artist_id=a.id)
+      AND NOT EXISTS (SELECT 1 FROM users u WHERE u.favorite_artist_id=a.id)
+      AND NOT EXISTS (SELECT 1 FROM ratings r WHERE r.item_type='artist' AND r.item_id=a.id)`).all();
+}
+
 /* ---------- main ---------- */
 function repair({ apply = APPLY, log = console.log } = {}) {
   const artistGroups = findArtistDuplicates();
@@ -411,9 +427,9 @@ function repair({ apply = APPLY, log = console.log } = {}) {
   const junkBios = db.prepare('SELECT id, name, description, bio FROM artists').all().filter(isJunkBio);
   const badMb = badEnrichMbids();
   const wrongMbid = db.prepare('SELECT id, name, mbid FROM artists WHERE mbid IS NOT NULL').all().filter((a) => badMb.has(String(a.mbid)));
-  const report = { artistGroups: artistGroups.length, artistRows: artistGroups.reduce((n, g) => n + g.length - 1, 0), songGroups: songGroups.length, songRows: songGroups.reduce((n, g) => n + g.length - 1, 0), albumGroups: albumGroups.length, albumRows: albumGroups.reduce((n, g) => n + g.length - 1, 0), emptyAlbums: emptyAlbums.length, applied: false, movedRefs: {}, droppedSongs: 0, droppedAlbums: 0, droppedArtists: 0, droppedEmptyAlbums: 0, movedTracks: 0, clearedBios: 0, clearedWrongMbids: 0, wrongMbids: wrongMbid.length };
+  const report = { artistGroups: artistGroups.length, artistRows: artistGroups.reduce((n, g) => n + g.length - 1, 0), songGroups: songGroups.length, songRows: songGroups.reduce((n, g) => n + g.length - 1, 0), albumGroups: albumGroups.length, albumRows: albumGroups.reduce((n, g) => n + g.length - 1, 0), emptyAlbums: emptyAlbums.length, applied: false, movedRefs: {}, droppedSongs: 0, droppedAlbums: 0, droppedArtists: 0, droppedEmptyAlbums: 0, movedTracks: 0, clearedBios: 0, clearedWrongMbids: 0, wrongMbids: wrongMbid.length, emptyArtists: findEmptyArtists().length, droppedEmptyArtists: 0 };
 
-  log(`found ${report.artistGroups} duplicate artist groups (${report.artistRows} rows to merge), ${report.songGroups} duplicate song groups (${report.songRows} rows), ${report.albumGroups} duplicate album groups (${report.albumRows} rows), ${report.emptyAlbums} empty albums, ${junkBios.length} junk bios, ${wrongMbid.length} wrong mbids`);
+  log(`found ${report.artistGroups} duplicate artist groups (${report.artistRows} rows to merge), ${report.songGroups} duplicate song groups (${report.songRows} rows), ${report.albumGroups} duplicate album groups (${report.albumRows} rows), ${report.emptyAlbums} empty albums, ${junkBios.length} junk bios, ${wrongMbid.length} wrong mbids, ${report.emptyArtists} trackless expansion artists`);
   for (const g of artistGroups) log('  artist dup:', g.map((a) => `${a.id} "${a.name}"`).join('  |  '));
   for (const g of albumGroups) log('  album dup:', g.map((a) => `${a.id} "${a.title}"`).join('  |  '));
   if (!apply) {
@@ -431,6 +447,17 @@ function repair({ apply = APPLY, log = console.log } = {}) {
     for (const a of junkBios) {
       db.prepare('UPDATE artists SET bio=NULL, description=NULL, wikipedia=NULL, wiki_image=NULL WHERE id=?').run(a.id);
       report.clearedBios++;
+    }
+    /* drop trackless expansion artists (re-scanned after merges) */
+    for (let pass = 0; pass < 3; pass++) {
+      const empties = findEmptyArtists();
+      if (!empties.length) break;
+      for (const a of empties) {
+        db.prepare('DELETE FROM artists WHERE id=?').run(a.id);
+        db.prepare("DELETE FROM external_ids WHERE entity_type='artist' AND entity_id=?").run(a.id);
+        db.prepare("DELETE FROM aliases WHERE entity_type='artist' AND entity_id=?").run(a.id);
+        report.droppedEmptyArtists++;
+      }
     }
     for (const g of artistGroups) {
       const r = mergeArtistDuplicates(g);
@@ -483,4 +510,4 @@ if (require.main === module) {
     process.exit(1);
   }
 }
-module.exports = { repair, findSongDuplicates, findAlbumDuplicates, findArtistDuplicates, findEmptyAlbums, isJunkBio };
+module.exports = { repair, findSongDuplicates, findAlbumDuplicates, findArtistDuplicates, findEmptyAlbums, findEmptyArtists, isJunkBio };

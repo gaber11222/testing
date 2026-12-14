@@ -141,7 +141,9 @@ function isRejectedExpansionArtist(a) {
   if (!name) return true;
   if (CONTAINER_NAMES.has(name.toLowerCase())) return true;
   const src = String(a.source || '');
-  if (a.seed && /search|chart|country/.test(src) && !sameArtistName(name, a.seed)) return true;
+  /* country browsing seeds carry the ISO country code, not an artist name */
+  if (/^musicbrainz-country:/.test(src)) return false;
+  if (a.seed && /search|chart/.test(src) && !sameArtistName(name, a.seed)) return true;
   return false;
 }
 function cleanBio(bio, description) {
@@ -387,6 +389,24 @@ function run(opts = {}) {
     if (e && e.name) extEnrichByName.set(artistDedupKey(e.name), e);
   }
   log('import: expansion enrich records', extEnrich.length);
+  /* Artists discovered by expansion only earn a catalog row when at least one
+     album with tracks came with them (an empty artist page with no albums is
+     discovery noise, e.g. MusicBrainz country browsing). */
+  const extAlbumArtistKeys = new Set();
+  for (const al of extAlbums) {
+    const raw = al.raw || al;
+    if (!raw || !Array.isArray(raw.tracks) || raw.tracks.length === 0) continue;
+    if (raw.artist_name) extAlbumArtistKeys.add('n:' + fold(raw.artist_name));
+    if (raw.ext && raw.ext.artist_deezer) extAlbumArtistKeys.add('d:' + raw.ext.artist_deezer);
+    if (raw.ext && raw.ext.artist_musicbrainz) extAlbumArtistKeys.add('m:' + raw.ext.artist_musicbrainz);
+    if (raw.artist_id != null) extAlbumArtistKeys.add('nid:' + raw.artist_id);
+  }
+  const extArtistHasAlbums = (a) => {
+    if (a.ext && a.ext.deezer && extAlbumArtistKeys.has('d:' + a.ext.deezer)) return true;
+    if (a.ext && a.ext.musicbrainz && extAlbumArtistKeys.has('m:' + a.ext.musicbrainz)) return true;
+    return extAlbumArtistKeys.has('n:' + fold(a.name));
+  };
+  log('import: expansion artists with albums', extArtists.filter(extArtistHasAlbums).length, '/', extArtists.length);
 
   log('import: artists loaded', baseArtists.length, '+ expansion', extArtists.length);
   log('import: albums loaded', baseAlbums.length, '+ expansion', extAlbums.length);
@@ -554,6 +574,10 @@ function run(opts = {}) {
         source: a.source || (ex.deezer ? 'deezer' : 'catalog'),
       };
       const hit = findArtist(ix, payload, ex);
+      /* a brand-new expansion artist only earns a catalog row when at least one
+         album with tracks came with it; existing artists are still enriched
+         (aliases, identifiers) even when this run brought no albums */
+      if (!hit && !item.isBase && !extArtistHasAlbums(a)) { c.artists.skipped++; continue; }
       if (hit) {
         const atRow = db.prepare('SELECT id, name, slug, mbid, remote_picture, wiki_image, bio, description, wikipedia, country, area, formed, artist_type, genres, fans, albums_n FROM artists WHERE id=?').get(hit.id);
         const before = JSON.stringify(atRow);

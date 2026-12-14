@@ -1,8 +1,8 @@
 {
   "artists": {
     "inserted": 0,
-    "enriched": 3,
-    "skipped": 713,
+    "enriched": 0,
+    "skipped": 716,
     "merged": 0
   },
   "albums": {
@@ -18,17 +18,17 @@
     "merged": 0
   },
   "duplicates": {
-    "external": 7833,
-    "key": 84210,
+    "external": 7830,
+    "key": 84207,
     "fuzzy": 0
   },
   "sourceRecords": {
-    "artists": 671,
+    "artists": 716,
     "albums": 7783,
     "songs": 84458
   },
   "totals": {
-    "artists": 665,
+    "artists": 661,
     "albums": 7206,
     "songs": 84230,
     "genres": 15
@@ -36,11 +36,11 @@
   "index": {
     "song": 84230,
     "album": 7206,
-    "artist": 665,
+    "artist": 661,
     "label": 1142,
     "genre": 15,
     "aliases": 986,
-    "vocab": 32557
+    "vocab": 32658
   },
-  "durationMs": 3746
+  "durationMs": 6111
 }

@@ -33,6 +33,8 @@ const dzArtists = new Map([
   [8100002, { id: 8100002, name: 'Mock Artist Two', picture_xl: 'https://cdn/y.jpg', nb_fan: 500, nb_album: 1 }],
   [8100003, { id: 8100003, name: 'فنان تجريبي', picture_xl: 'https://cdn/z.jpg', nb_fan: 50, nb_album: 1 }],
   [399, { id: 399, name: 'Radiohead', picture_xl: 'https://cdn/r.jpg', nb_fan: 100, nb_album: 1 }],
+  /* the MusicBrainz-only artist resolves to this Deezer artist in the albums phase */
+  [8100004, { id: 8100004, name: 'Mock MB Artist Two', picture_xl: 'https://cdn/m.jpg', nb_fan: 20, nb_album: 1 }],
 ]);
 const dzAlbums = {
   8200001: {
@@ -41,6 +43,12 @@ const dzAlbums = {
     genres: { data: [{ name: 'Rock' }] }, fans: 10, upc: '0000000000012', tracks: { data: [
       { id: 8300001, title: 'Mock Track One', duration: 200, rank: 1000, track_position: 1, disk_number: 1, isrc: 'MOCKISRC0001' },
       { id: 8300002, title: 'Mock Track Two', duration: 300, rank: 900, track_position: 2, disk_number: 1 },
+    ] } },
+  8200003: {
+    id: 8200003, title: 'Mock MB Album', artist: { id: 8100004, name: 'Mock MB Artist Two' }, cover_xl: 'https://cdn/c.jpg',
+    release_date: '2021-03-04', record_type: 'album', nb_tracks: 1, duration: 240, label: 'Mock MB Label',
+    genres: { data: [] }, fans: 5, upc: '0000000000014', tracks: { data: [
+      { id: 8300004, title: 'Mock MB Track', duration: 240, rank: 800, track_position: 1, disk_number: 1 },
     ] } },
   8200002: {
     id: 8200002, title: 'أغنية تجريبية', artist: { id: 8100003, name: 'فنان تجريبي' }, cover_xl: 'https://cdn/b.jpg',
@@ -63,6 +71,7 @@ function send(res, code, obj) {
   res.end(body);
 }
 
+let dzMbLookups = 0;
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
   const p = u.pathname;
@@ -70,6 +79,13 @@ const server = http.createServer((req, res) => {
   /* deezer */
   if (p === '/deezer/search/artist') {
     const raw = q.get('q') || '';
+    /* the MB-only artist is unknown to Deezer during discovery (so the
+       MusicBrainz record is what gets written) and resolves in the albums
+       phase, exactly like a real gap between the two catalogs */
+    if (raw === 'Mock MB Artist Two') {
+      dzMbLookups++;
+      if (dzMbLookups === 1) return send(res, 200, { data: [] });
+    }
     const data = [...dzArtists.values()].filter((a) => a.name === raw);
     return send(res, 200, { data });
   }
@@ -78,6 +94,7 @@ const server = http.createServer((req, res) => {
     const id = Number(m[1]);
     if (id === 8100001) return send(res, 200, { data: [{ id: 8200001, title: 'Mock Album One', record_type: 'album' }, { id: 41962, title: 'Ethiopiques, Vol. 4: Ethio Jazz 1969-1974', record_type: 'album' }] });
     if (id === 8100003) return send(res, 200, { data: [{ id: 8200002, title: 'أغنية تجريبية', record_type: 'single' }] });
+    if (id === 8100004) return send(res, 200, { data: [{ id: 8200003, title: 'Mock MB Album', record_type: 'album' }] });
     if (id === 88560) return send(res, 200, { data: [{ id: 41962, title: 'Ethiopiques, Vol. 4: Ethio Jazz 1969-1974', record_type: 'album' }] });
     return send(res, 200, { data: [] });
   }
