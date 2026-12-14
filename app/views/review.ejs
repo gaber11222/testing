@@ -22,7 +22,7 @@
       <div class="review-foot">
         <button data-like="review" data-id="<%= review.id %>" class="<%= liked ? 'liked' : '' %>">
           <svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.7-9.5-9A5.4 5.4 0 0 1 12 6a5.4 5.4 0 0 1 9.5 6c-2 4.3-9.5 9-9.5 9z"/></svg>
-          <span data-like-count><%= likeCount || '' %></span> Like
+          <span data-like-count><%= likeCount || '' %></span> <%= (likeCount || 0) === 1 ? 'like' : 'likes' %>
         </button>
         <span><%= comments.length %> comments</span>
         <% if (user && user.id === review.user_id) { %>
