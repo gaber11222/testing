@@ -93,10 +93,26 @@ jobs:
           "
       - name: Rebuild search index
         run: node scripts/search-index.js
+      - name: Search sanity
+        run: node -e "
+          const s=require('./app/lib/search');
+          const checks=[['radiohead','artist'],['radiohaed','artist'],['amr diab','artist'],['ام كلثوم','artist'],['bjork','artist']];
+          for (const [q,kind] of checks) {
+            const r=s.search(q,{});
+            const top=(r.items&&r.items[0])||{};
+            if (top.kind!==kind) { console.error('search failed for', q, '->', top.kind, top.title); process.exit(1); }
+            console.log('search ok:', q, '->', top.title);
+          }
+          process.exit(0);
+        "
       - name: Smoke tests
         run: |
-          node scripts/search-quality-test.js
-          node scripts/smoke-test.js
+          # run against a scratch copy so test accounts never land in the committed database
+          cp data/fielder.db /tmp/smoke.db
+          PORT=3123 FIELDER_DB=/tmp/smoke.db node app/server.js > /tmp/server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:3123/ >/dev/null && break; sleep 1; done
+          BASE=http://127.0.0.1:3123 node scripts/smoke-test.js
+          kill %1 2>/dev/null || true
       - name: Check database size
         run: |
           node -e "
