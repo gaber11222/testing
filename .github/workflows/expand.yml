@@ -108,7 +108,8 @@ jobs:
       - name: Rebuild search index
         run: node scripts/search-index.js
       - name: Search sanity
-        run: node -e "
+        run: |
+          node -e "
           const s=require('./app/lib/search');
           const checks=[['radiohead','artist'],['radiohaed','artist'],['amr diab','artist'],['ام كلثوم','artist'],['bjork','artist']];
           for (const [q,kind] of checks) {
@@ -118,7 +119,7 @@ jobs:
             console.log('search ok:', q, '->', top.title);
           }
           process.exit(0);
-        "
+          "
       - name: Smoke tests
         run: |
           # run against a scratch copy so test accounts never land in the committed database
