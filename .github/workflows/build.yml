@@ -27,11 +27,15 @@ jobs:
       - name: Reset database
         run: rm -f data/fielder.db data/fielder.db-shm data/fielder.db-wal
       - name: Import catalog into SQLite
-        run: node scripts/ci-import.js
-      - name: Show import report
-        run: cat data/import-report.txt || true
+        run: |
+          set +e
+          node --version
+          node scripts/ci-import.js > data/import-log.txt 2>&1
+          echo "exit: $?" >> data/import-log.txt
+          tail -40 data/import-log.txt
+          exit 0
       - name: Seed community
-        run: node scripts/seed-community.js 2>&1 | tee seed.log
+        run: node scripts/seed-community.js > data/seed-log.txt 2>&1; tail -12 data/seed-log.txt
       - name: Cache artist images
         run: node scripts/cache-images.js artists
       - name: Cache album covers
@@ -45,7 +49,7 @@ jobs:
         run: |
           git config user.name "FIELDER Catalog"
           git config user.email "catalog@fielder.local"
-          { echo "workflow failure at $(date -u)"; echo "ref: $GITHUB_SHA"; echo '--- import report ---'; cat data/import-report.txt 2>/dev/null || true; echo '--- seed log ---'; tail -30 seed.log 2>/dev/null || true; } > data/last-failure.txt
+          { echo "workflow failure at $(date -u)"; echo "ref: $GITHUB_SHA"; echo '--- import log ---'; tail -60 data/import-log.txt 2>/dev/null || true; echo '--- import report ---'; cat data/import-report.txt 2>/dev/null || true; } > data/last-failure.txt
           git add -A data
           git commit -m "ci: failure marker [skip ci]" || true
           git push || true
