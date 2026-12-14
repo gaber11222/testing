@@ -5,6 +5,9 @@
 const path = require('path');
 const { db } = require('../app/lib/db');
 try {
+  /* Drop import-job rows whose member no longer exists, so the shipped
+     database has no orphaned admin history. */
+  db.prepare('DELETE FROM import_jobs WHERE user_id IS NOT NULL AND user_id NOT IN (SELECT id FROM users)').run();
   db.pragma('wal_checkpoint(TRUNCATE)');
   db.pragma('journal_mode=DELETE');
   const tables = ['artists', 'albums', 'songs', 'genres', 'users', 'ratings', 'reviews', 'diary', 'lists'];
