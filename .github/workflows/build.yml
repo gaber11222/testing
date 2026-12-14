@@ -22,7 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
       - name: Install app dependencies
-        run: npm ci --prefix app || npm install --prefix app
+        run: |
+          if [ -f app/package-lock.json ]; then npm ci --prefix app; else npm install --prefix app; fi
       - name: Import catalog into SQLite
         run: node scripts/import.js
       - name: Seed community

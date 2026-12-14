@@ -10,12 +10,12 @@ function searchAll(q, type) {
   const like = `%${q}%`;
   const out = [];
   if (!type || type === 'song') {
-    out.push(...db.prepare(`SELECT s.id, s.title, s.slug, s.duration, ar.name sub, ar.slug sub_slug, al.cover image, al.year,
+    out.push(...db.prepare(`SELECT s.id, s.title, s.slug, s.duration, ar.name sub, ar.slug sub_slug, COALESCE(al.cover, al.remote_cover) image, al.year,
         'song' item_type FROM songs s JOIN artists ar ON ar.id=s.artist_id LEFT JOIN albums al ON al.id=s.album_id
       WHERE s.title LIKE ? ORDER BY s.popularity DESC LIMIT 40`).all(like));
   }
   if (!type || type === 'album') {
-    out.push(...db.prepare(`SELECT a.id, a.title, a.slug, ar.name sub, ar.slug sub_slug, a.cover image, a.year,
+    out.push(...db.prepare(`SELECT a.id, a.title, a.slug, ar.name sub, ar.slug sub_slug, COALESCE(a.cover, a.remote_cover) image, a.year,
         'album' item_type FROM albums a JOIN artists ar ON ar.id=a.artist_id
       WHERE a.title LIKE ? ORDER BY a.fans DESC LIMIT 40`).all(like));
   }

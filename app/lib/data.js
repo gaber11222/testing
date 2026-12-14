@@ -24,6 +24,12 @@ function getItem(type, idOrSlug) {
   if (!row.image) {
     row.image = type === 'artist' ? (row.picture || row.wiki_image || null) : (row.cover || null);
   }
+  /* Fall back to the source CDN when a local copy has not been cached yet. */
+  if (!row.image) row.image = row.remote_picture || row.remote_cover || row.wiki_image || null;
+  if (type === 'song' && !row.image && row.album_id) {
+    const al = db.prepare('SELECT cover, remote_cover FROM albums WHERE id=?').get(row.album_id);
+    if (al) row.image = al.cover || al.remote_cover || null;
+  }
   return row;
 }
 
@@ -85,7 +91,7 @@ const REVIEW_SELECT = `
   SELECT r.*, u.username, u.display_name, u.avatar,
     COALESCE(sg.title, a.title, ar.name) AS item_title,
     COALESCE(sg.slug, a.slug, ar.slug) AS item_slug,
-    COALESCE(ay.cover, a.cover, ar.picture, ar.wiki_image) AS item_image,
+    COALESCE(ay.cover, ay.remote_cover, a.cover, a.remote_cover, ar.picture, ar.remote_picture, ar.wiki_image) AS item_image,
     COALESCE(a.year, ay.year) AS item_year,
     (SELECT COUNT(*) FROM likes l WHERE l.target_type='review' AND l.target_id=r.id) AS like_count,
     (SELECT COUNT(*) FROM comments c WHERE c.review_id=r.id) AS comment_count
@@ -258,7 +264,7 @@ function popularLists({ page = 1, per = 12, itemType = null } = {}) {
 function listPreview(listId, limit = 4) {
   return db.prepare(`
     SELECT li.item_type, li.item_id,
-      COALESCE(am.cover, a.cover, ar.picture, ar.wiki_image) image,
+      COALESCE(am.cover, am.remote_cover, a.cover, a.remote_cover, ar.picture, ar.remote_picture, ar.wiki_image) image,
       COALESCE(sg.title, a.title, ar.name) title,
       COALESCE(sg.slug, a.slug, ar.slug) slug
     FROM list_items li
@@ -280,7 +286,7 @@ function listItems(listId) {
   return db.prepare(`
     SELECT li.*, COALESCE(sg.title, a.title, ar.name) title,
       COALESCE(sg.slug, a.slug, ar.slug) slug,
-      COALESCE(am.cover, a.cover, ar.picture, ar.wiki_image) image,
+      COALESCE(am.cover, am.remote_cover, a.cover, a.remote_cover, ar.picture, ar.remote_picture, ar.wiki_image) image,
       a.year,
       ar2.name artist_name, ar2.slug artist_slug,
       (SELECT AVG(rating) FROM ratings r WHERE r.item_type=li.item_type AND r.item_id=li.item_id) avg_rating,
@@ -297,7 +303,7 @@ function listItems(listId) {
 function watchlistFor(userId) {
   return db.prepare(`
     SELECT w.*, COALESCE(sg.title, a.title, ar.name) title, COALESCE(sg.slug, a.slug, ar.slug) slug,
-      COALESCE(am.cover, a.cover, ar.picture, ar.wiki_image) image,
+      COALESCE(am.cover, am.remote_cover, a.cover, a.remote_cover, ar.picture, ar.remote_picture, ar.wiki_image) image,
       a.year,
       ar2.name artist_name, ar2.slug artist_slug
     FROM watchlist w

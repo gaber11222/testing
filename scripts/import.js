@@ -11,6 +11,7 @@ const slugify = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f
   .toLowerCase().replace(/&/g, ' and ').replace(/['’`]/g, '').replace(/[^a-z0-9]+/g, '-')
   .replace(/^-+|-+$/g, '').slice(0, 80);
 
+console.log('import: reading catalog from', CAT);
 function nd(file) {
   const p = path.join(CAT, file);
   if (!fs.existsSync(p)) return [];
@@ -35,8 +36,11 @@ const uniqueSlug = (table, slug, id) => {
 
 function run() {
   const artists = nd('artists.jsonl');
+  console.log('import: artists loaded', artists.length);
   const albums = nd('albums.jsonl');
+  console.log('import: albums loaded', albums.length);
   const enrich = new Map(nd('enrich.jsonl').map((e) => [String(e.id), e]));
+  console.log('import: enrichment records', enrich.size);
 
   const tx = db.transaction(() => {
     /* ---------- artists ---------- */
@@ -69,7 +73,7 @@ function run() {
         id: a.id, mbid: e.mbid || null, name: a.name, sort_name: a.name,
         slug: uniqueSlug('artists', key, a.id),
         remote_picture: a.picture || e.wiki_image || null,
-        picture: null, wiki_image: e.wiki_image || null,
+        picture: a.picture || e.wiki_image || null, wiki_image: e.wiki_image || null,
         bio: e.bio || null, description: e.description || null, wikipedia: e.wikipedia || null,
         area: e.area || null, formed: e.begin || null, artist_type: e.type || null,
         genres: JSON.stringify(genres), fans: a.fans || 0, albums_n: a.albums || 0,
@@ -77,6 +81,9 @@ function run() {
       idMap.set(a.id, a.id);
       slugMap.set(key, a.id);
     }
+    /* fill any artwork gaps left by earlier runs */
+    db.prepare("UPDATE artists SET picture = remote_picture WHERE picture IS NULL AND remote_picture IS NOT NULL").run();
+    db.prepare("UPDATE albums SET cover = remote_cover WHERE cover IS NULL AND remote_cover IS NOT NULL").run();
     console.log('artists:', artists.length, '->', db.prepare('SELECT COUNT(*) c FROM artists').get().c);
 
     /* ---------- albums ---------- */
@@ -110,7 +117,10 @@ function run() {
       const year = al.release_date ? Number(String(al.release_date).slice(0, 4)) || null : null;
       insAlbum.run({
         id: al.id, title: al.title, slug, artist_id: artistId,
-        remote_cover: al.cover || al.cover_med || null, cover: null,
+        remote_cover: al.cover || al.cover_med || null,
+        /* Serve the source artwork immediately; scripts/cache-images.js later
+           replaces this with a locally cached copy. */
+        cover: al.cover || al.cover_med || null,
         release_date: al.release_date || null, year,
         album_type: al.type || 'album', label: al.label || null,
         nb_tracks: al.tracks_n || (al.tracks ? al.tracks.length : 0),
@@ -177,7 +187,7 @@ function run() {
     console.log('genres:', genreSet.size);
   });
 
-  tx();
+  try { tx(); } catch (e) { console.error('IMPORT FAILED:', e.message); throw e; }
   db.pragma('wal_checkpoint(TRUNCATE)');
   const stats = {
     artists: db.prepare('SELECT COUNT(*) c FROM artists').get().c,

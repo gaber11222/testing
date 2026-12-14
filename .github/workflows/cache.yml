@@ -21,7 +21,9 @@ jobs:
         with: { ref: "${{ github.ref_name }}" }
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
-      - run: npm ci --prefix app || npm install --prefix app
+      - name: Install app dependencies
+        run: |
+          if [ -f app/package-lock.json ]; then npm ci --prefix app; else npm install --prefix app; fi
       - name: Cache album covers
         run: node scripts/cache-images.js albums
       - name: Cache artist images

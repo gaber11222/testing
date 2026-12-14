@@ -43,7 +43,7 @@ router.get('/songs', (req, res) => {
   const order = orders[sort] || orders.popular;
   const total = db.prepare('SELECT COUNT(*) c FROM songs').get().c;
   const rows = db.prepare(`SELECT s.*, ar.name artist_name, ar.slug artist_slug, al.title album_title, al.slug album_slug,
-      al.cover, (SELECT AVG(rating) FROM ratings r WHERE r.item_type='song' AND r.item_id=s.id) avg_rating,
+      COALESCE(al.cover, al.remote_cover) cover, (SELECT AVG(rating) FROM ratings r WHERE r.item_type='song' AND r.item_id=s.id) avg_rating,
       (SELECT COUNT(*) FROM ratings r WHERE r.item_type='song' AND r.item_id=s.id) rating_count
     FROM songs s JOIN artists ar ON ar.id=s.artist_id LEFT JOIN albums al ON al.id=s.album_id
     ORDER BY ${order} LIMIT ? OFFSET ?`).all(per, (page - 1) * per);

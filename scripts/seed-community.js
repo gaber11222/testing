@@ -105,6 +105,12 @@ function seedCommunity() {
     console.log('community already seeded (' + existing + ' users) — skipping. pass --force to reseed.');
     return;
   }
+  if (FORCE && existing > 0) {
+    console.log('--force: clearing existing community data');
+    db.exec(`DELETE FROM activity; DELETE FROM likes; DELETE FROM comments; DELETE FROM list_items;
+      DELETE FROM lists; DELETE FROM follows; DELETE FROM diary; DELETE FROM reviews; DELETE FROM ratings;
+      DELETE FROM watchlist; DELETE FROM sessions; DELETE FROM import_jobs; DELETE FROM users;`);
+  }
 
   /* Work from a popularity-weighted slice of the catalog so a very large
      catalog stays fast while the items people actually see get the ratings. */
