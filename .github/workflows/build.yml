@@ -25,7 +25,10 @@ jobs:
         run: |
           if [ -f app/package-lock.json ]; then npm ci --prefix app; else npm install --prefix app; fi
       - name: Import catalog into SQLite
-        run: node scripts/import.js
+        run: |
+          set -o pipefail
+          node scripts/import.js 2>&1 | tee import.log || (tail -40 import.log > /tmp/err.txt; cp /tmp/err.txt data/import-error.txt; git add data/import-error.txt; git -c user.name=bot -c user.email=bot@local commit -m "ci: import error [skip ci]" || true; git push || true; exit 1)
+          tail -5 import.log
       - name: Seed community
         run: node scripts/seed-community.js
       - name: Cache artist images
