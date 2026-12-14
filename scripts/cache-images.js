@@ -62,7 +62,10 @@ async function pool(items, n, fn) {
     });
     console.log('album covers cached:', n, '/', rows.length);
   } else if (mode === 'avatars') {
-    /* Demo member avatars come from Wikimedia Commons portraits (public domain / CC). */
+    /* Member avatars are optional: only users that already point at a remote
+       image are fetched. Members without one render their initials. */
+    const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+    if (!cols.includes('avatar_remote')) { console.log('avatars cached: 0 (no remote avatar column)'); db.pragma('wal_checkpoint(TRUNCATE)'); return; }
     const rows = db.prepare('SELECT id, username, avatar_remote FROM users').all();
     let n = 0;
     await pool(rows, 6, async (u) => {
