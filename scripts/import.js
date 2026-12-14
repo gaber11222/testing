@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { db, DATA_DIR } = require('../app/lib/db');
+const { canonicalGenre } = require('../app/lib/genres');
 
 const CAT = path.join(DATA_DIR, 'catalog');
 const slugify = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
@@ -94,7 +95,8 @@ function run() {
       for (const g of list) bag.set(g, (bag.get(g) || 0) + 1);
       tally.set(row.artist_id, bag);
     }
-    const setGenres = db.prepare('UPDATE artists SET genres=? WHERE id=?');
+    /* Only fill gaps: genres supplied by MusicBrainz enrichment stay untouched. */
+    const setGenres = db.prepare("UPDATE artists SET genres=? WHERE id=? AND (genres IS NULL OR genres = '[]')");
     for (const [artistId, bag] of tally) {
       const top = [...bag.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0]);
       setGenres.run(JSON.stringify(top), artistId);
@@ -192,16 +194,21 @@ function run() {
     }
     console.log('songs:', songCount, '->', db.prepare('SELECT COUNT(*) c FROM songs').get().c);
 
-    /* ---------- genres ---------- */
+    /* ---------- genres ----------
+       Raw source tags are noisy ("Indie Rock/Rock Pop", "Films/Games"), so they
+       are mapped onto one canonical genre vocabulary. Nothing is invented: each
+       canonical genre is only created when at least one catalog item matches. */
     const genreSet = new Map();
-    const add = (g) => { const s = slugify(g); if (s && !genreSet.has(s)) genreSet.set(s, g.trim()); };
+    const add = (g) => { const name = canonicalGenre(g); if (!name) return; const s = slugify(name); if (!genreSet.has(s)) genreSet.set(s, name); };
     for (const row of db.prepare('SELECT genres FROM albums WHERE genres IS NOT NULL').all()) {
       try { JSON.parse(row.genres).forEach(add); } catch (e) {}
     }
     for (const row of db.prepare('SELECT genres FROM artists WHERE genres IS NOT NULL').all()) {
       try { JSON.parse(row.genres).forEach(add); } catch (e) {}
     }
-    const insGenre = db.prepare('INSERT OR IGNORE INTO genres (name, slug) VALUES (?,?)');
+    /* Rebuild the genre index so only canonical genres remain reachable. */
+    db.prepare('DELETE FROM genres').run();
+    const insGenre = db.prepare('INSERT INTO genres (name, slug) VALUES (?,?)');
     for (const [slug, name] of genreSet) insGenre.run(name, slug);
     console.log('genres:', genreSet.size);
   });

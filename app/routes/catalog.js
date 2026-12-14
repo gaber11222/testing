@@ -6,11 +6,20 @@ const h = require('../lib/helpers');
 const { decorateReviews } = require('./home');
 
 const router = express.Router();
+const { canonicalGenre, canonicalGenres } = require('../lib/genres');
 
+/* Item genre badges resolve through the canonical map and the genres table,
+   so every chip links to a genre page that actually lists matching items. */
 function genreList(json) {
-  try {
-    return JSON.parse(json || '[]').map((name) => ({ name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-') }));
-  } catch (e) { return []; }
+  let tags = [];
+  try { tags = JSON.parse(json || '[]'); } catch (e) { return []; }
+  const wanted = canonicalGenres(tags);
+  const rows = wanted.length
+    ? db.prepare(`SELECT name, slug FROM genres WHERE name IN (${wanted.map(() => '?').join(',')})`)
+      .all(...wanted)
+    : [];
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  return wanted.filter((n) => byName.has(n)).map((n) => byName.get(n));
 }
 
 function myLists(user) {
@@ -260,10 +269,17 @@ router.get('/genres', (req, res) => {
 router.get('/genre/:slug', (req, res, next) => {
   const genre = db.prepare('SELECT * FROM genres WHERE slug=?').get(req.params.slug);
   if (!genre) return next();
-  const like = `%"${genre.name}"%`;
-  const albums = db.prepare(`SELECT a.*, ar.name artist_name FROM albums a JOIN artists ar ON ar.id=a.artist_id
-    WHERE a.genres LIKE ? ORDER BY a.fans DESC LIMIT 24`).all(like);
-  const artists = db.prepare(`SELECT * FROM artists WHERE genres LIKE ? ORDER BY fans DESC LIMIT 24`).all(like);
+  /* Items are matched through the same tag->genre mapping used at import time,
+     so every canonical genre page lists real catalog items. */
+  const matches = (rows) => rows.filter((r) => {
+    let tags = [];
+    try { tags = JSON.parse(r.genres || '[]'); } catch (e) { return false; }
+    return tags.some((t) => canonicalGenre(t) === genre.name);
+  });
+  const albums = matches(db.prepare(`SELECT a.*, ar.name artist_name FROM albums a
+    JOIN artists ar ON ar.id=a.artist_id WHERE a.genres IS NOT NULL ORDER BY a.fans DESC LIMIT 400`).all()).slice(0, 24);
+  const artists = matches(db.prepare(`SELECT * FROM artists WHERE genres IS NOT NULL
+    ORDER BY fans DESC LIMIT 400`).all()).slice(0, 24);
   res.render('genre', { title: genre.name, genre, albums, artists, h });
 });
 
