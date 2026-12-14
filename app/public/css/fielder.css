@@ -531,3 +531,45 @@ fieldset { border: 0; padding: 0; margin: 0 0 18px; }
 .suggest-row .result-type { display: inline-block; width: 52px; font-size: 9.5px; text-transform: uppercase; letter-spacing: .08em; color: #667788; font-weight: 700; }
 .suggest-title { font-weight: 600; }
 .suggest-sub { color: #7a8fa3; font-size: 12px; }
+
+/* ---------------- card label robustness + grid tightening ---------------- */
+.card { align-self: start; display: flex; flex-direction: column; }
+.card-meta { min-height: 0; }
+.card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .poster { min-height: 0; }
+@media (min-width: 1001px) {
+  .cols-6 { grid-template-columns: repeat(6, 1fr); }
+  .container-wide { max-width: 1240px; }
+  .nav-main { gap: 16px; }
+  .nav-main > a, .nav-drop > button { font-size: 11px; }
+  .nav-search { max-width: 360px; }
+  .search-suggest { z-index: 130; }
+}
+/* profile favorites strip alignment */
+.fav-strip > div { display: flex; flex-direction: column; }
+.fav-strip .poster { aspect-ratio: 1/1; }
+.fav-label { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* member recently-rated tiles */
+.card .card-stars { white-space: nowrap; font-size: 11px; }
+.card .card-stars .tiny { font-size: 9.5px; letter-spacing: .02em; }
+
+/* Poster boxes are fixed-aspect and absolutely filled, so missing artwork
+   (or a slow CDN) can never distort the grid. */
+.poster { position: relative; display: block; aspect-ratio: 1/1; }
+.poster > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.card { display: block; align-self: start; }
+.card-meta { min-height: 62px; }
+.member .card-meta, .grid .card .card-meta { overflow: hidden; }
+.rank-table .thumb .poster { width: 40px; }
+.result-row .poster { width: 46px; height: 46px; }
+tr .poster, .member-row .poster, .activity-row .poster { flex: 0 0 auto; }
+.poster.round > img { border-radius: 50%; }
+
+/* final robustness pass for artwork boxes and grid overflow */
+.poster { overflow: hidden; }
+.poster > img { font-size: 0; color: transparent; text-indent: -9999px; }
+.grid { min-width: 0; grid-auto-rows: min-content; }
+.grid > * { min-width: 0; }
+.cols > *, .cols-left > * { min-width: 0; }
+.card-meta .card-title { min-height: 32px; }
