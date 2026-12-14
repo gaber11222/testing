@@ -24,12 +24,14 @@ jobs:
       - name: Install app dependencies
         run: |
           if [ -f app/package-lock.json ]; then npm ci --prefix app; else npm install --prefix app; fi
+      - name: Reset database
+        run: rm -f data/fielder.db data/fielder.db-shm data/fielder.db-wal
       - name: Import catalog into SQLite
-        run: node scripts/ci-import.js || true
+        run: node scripts/ci-import.js
       - name: Show import report
         run: cat data/import-report.txt || true
       - name: Seed community
-        run: node scripts/seed-community.js 2>&1 | tee seed.log || (cp seed.log data/seed-error.txt && false)
+        run: node scripts/seed-community.js 2>&1 | tee seed.log
       - name: Cache artist images
         run: node scripts/cache-images.js artists
       - name: Cache album covers
