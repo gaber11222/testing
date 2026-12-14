@@ -1,0 +1,74 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <h1 class="page-title">Admin</h1>
+    <p class="page-sub">Catalog health, members and moderation</p>
+
+    <div class="stat-grid" style="margin-bottom:26px">
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.artists) %></div><div class="lbl">Artists</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.albums) %></div><div class="lbl">Albums</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.songs) %></div><div class="lbl">Songs</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.genres) %></div><div class="lbl">Genres</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.users) %></div><div class="lbl">Members</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.ratings) %></div><div class="lbl">Ratings</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.reviews) %></div><div class="lbl">Reviews</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.comments) %></div><div class="lbl">Comments</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.lists) %></div><div class="lbl">Lists</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.diary) %></div><div class="lbl">Diary entries</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.likes) %></div><div class="lbl">Likes</div></div>
+      <div class="stat-box"><div class="num"><%= h.numberFmt(counts.jobs) %></div><div class="lbl">Import jobs</div></div>
+    </div>
+
+    <div class="two-col" style="margin-bottom:26px">
+      <div class="panel">
+        <h3>Catalog maintenance</h3>
+        <table class="admin-table">
+          <tr><td>Artists without an image</td><td><%= noImageArtists %></td></tr>
+          <tr><td>Albums without a cover</td><td><%= noCoverAlbums %></td></tr>
+          <tr><td>Albums without a release date</td><td><%= noDateAlbums %></td></tr>
+          <tr><td>Artists without genres</td><td><%= noGenreArtists %></td></tr>
+        </table>
+        <form method="post" action="/admin/genres/sync" style="margin-top:12px"><button class="btn btn-sm">Resync genre index</button></form>
+        <p class="small muted" style="margin-top:10px">Catalog refreshes run in the <code>catalog</code> GitHub Actions workflow (<code>scripts/catalog/fetch.js</code>) and are merged with <code>scripts/import.js</code>.</p>
+      </div>
+      <div class="panel">
+        <h3>Import jobs</h3>
+        <% if (!jobs.length) { %><p class="small muted">No jobs yet.</p><% } %>
+        <table class="admin-table">
+          <% jobs.forEach(function (j) { %><tr><td><%= j.source %></td><td><%= j.status %></td><td><%= j.imported %> imported</td><td class="tiny muted"><%= h.timeAgo(j.created_at) %></td></tr><% }); %>
+        </table>
+      </div>
+    </div>
+
+    <h3>Recent members</h3>
+    <table class="admin-table" style="margin-bottom:26px">
+      <thead><tr><th>Username</th><th>Email</th><th>Joined</th><th>Admin</th><th></th></tr></thead>
+      <tbody>
+      <% recentUsers.forEach(function (u) { %>
+        <tr>
+          <td><a href="/member/<%= u.username %>/"><%= u.username %></a></td>
+          <td class="tiny"><%= u.email %></td>
+          <td class="tiny"><%= h.dateLong(u.created_at) %></td>
+          <td><%= u.is_admin ? 'Yes' : '—' %></td>
+          <td>
+            <form method="post" action="/admin/user/<%= u.id %>" style="display:inline"><input type="hidden" name="action" value="admin"><button class="btn btn-sm btn-outline"><%= u.is_admin ? 'Revoke' : 'Make admin' %></button></form>
+            <% if (u.id !== user.id) { %><form method="post" action="/admin/user/<%= u.id %>" style="display:inline" onsubmit="return confirm('Delete this member?')"><input type="hidden" name="action" value="delete"><button class="btn btn-sm btn-danger">Delete</button></form><% } %>
+          </td>
+        </tr>
+      <% }); %>
+      </tbody>
+    </table>
+
+    <h3>Recent reviews</h3>
+    <table class="admin-table">
+      <thead><tr><th>Member</th><th>Item</th><th>Review</th><th>When</th></tr></thead>
+      <tbody>
+      <% recentReviews.forEach(function (r) { %>
+        <tr><td><a href="/member/<%= r.username %>/"><%= r.username %></a></td><td class="tiny"><%= r.item_type %> #<%= r.item_id %></td>
+          <td class="tiny"><%= String(r.body).slice(0, 110) %></td><td class="tiny"><%= h.timeAgo(r.created_at) %></td></tr>
+      <% }); %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<%- include('partials/footer') %>

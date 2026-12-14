@@ -1,0 +1,51 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-narrow">
+    <h1 class="page-title">Log a listen</h1>
+    <p class="page-sub">Add songs and albums to your diary</p>
+    <form action="/log/search" method="get" class="panel" style="margin-bottom:20px;display:flex;gap:8px">
+      <input type="text" name="q" value="<%= q %>" placeholder="Search for a song or album…" autofocus>
+      <button class="btn btn-green">Search</button>
+    </form>
+    <% if (results) { %>
+      <% if (!results.length) { %><div class="empty"><strong>No matches</strong>Try another title.</div><% } %>
+      <% results.forEach(function (r) { %>
+        <div class="member-row">
+          <div class="poster" style="width:44px"><img src="<%= r.image || '/static/img/empty.svg' %>" alt=""></div>
+          <div style="flex:1;min-width:0"><a class="member-name" href="/<%= r.item_type %>/<%= r.slug %>/"><%= r.title %></a>
+            <div class="member-sub"><%= r.item_type %> · <%= r.sub %></div></div>
+          <button class="btn btn-sm btn-green" data-open-modal="log-modal-<%= r.item_type %>-<%= r.id %>">Log</button>
+        </div>
+        <div class="modal-backdrop" id="log-modal-<%= r.item_type %>-<%= r.id %>" style="display:none">
+          <div class="modal">
+            <button class="close" data-close-modal>×</button>
+            <h3>Log <%= r.title %></h3>
+            <form data-diary-form>
+              <input type="hidden" name="item_type" value="<%= r.item_type %>"><input type="hidden" name="item_id" value="<%= r.id %>">
+              <div class="diary-form-row">
+                <div><label>Listened on</label><input type="date" name="listened_on" value="<%= new Date().toISOString().slice(0,10) %>"></div>
+                <div><label>Rating</label><select name="rating"><option value="">No rating</option><% [5,4.5,4,3.5,3,2.5,2,1.5,1,0.5].forEach(function (v) { %><option value="<%= v %>"><%= v %></option><% }); %></select></div>
+                <div><label>Relisten</label><select name="relisten"><option value="">No</option><option value="1">Yes</option></select></div>
+              </div>
+              <div class="field"><label>Note</label><input type="text" name="note"></div>
+              <button class="btn btn-green" type="submit">Save</button>
+            </form>
+          </div>
+        </div>
+      <% }); %>
+    <% } %>
+    <% if (recent && recent.length) { %>
+      <h3 style="margin-top:26px">Recent entries</h3>
+      <div class="panel">
+        <% recent.forEach(function (d) { %>
+          <div class="member-row"><div class="poster" style="width:34px"><img src="/static/img/empty.svg" alt=""></div>
+            <div style="flex:1"><a class="member-name" href="/<%= d.item_type %>/<%= d.item_slug %>/"><%= d.item_title %></a>
+              <div class="member-sub"><%= h.dateLong(d.listened_on) %></div></div>
+            <% if (d.rating) { %><%- h.stars(d.rating, {size:'sm'}) %><% } %></div>
+        <% }); %>
+      </div>
+    <% } %>
+    <p style="margin-top:20px"><a class="btn btn-outline btn-sm" href="/<%= user.username %>/">Go to your profile</a></p>
+  </div>
+</div>
+<%- include('partials/footer') %>

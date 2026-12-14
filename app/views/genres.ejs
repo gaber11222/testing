@@ -1,0 +1,14 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <h1 class="page-title">Genres</h1>
+    <p class="page-sub">Browse albums and artists by genre — sourced from MusicBrainz and Deezer</p>
+    <div class="wrap" style="display:flex;flex-wrap:wrap;gap:8px">
+      <% rows.forEach(function (g) { %>
+        <a class="chip" style="font-size:13px;padding:6px 12px" href="/genre/<%= g.slug %>/"><%= g.name %> <span class="muted"><%= counts.get(g.name.toLowerCase()) || '' %></span></a>
+      <% }); %>
+      <% if (!rows.length) { %><div class="empty">Genres are populated from the catalog.</div><% } %>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

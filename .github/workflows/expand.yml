@@ -1,0 +1,158 @@
+name: Expand music catalog
+
+# Progressive catalog growth from many independent sources (Deezer search +
+# genre charts + related-artist graph, MusicBrainz country browsing, Apple
+# Music storefront charts, iTunes search, Spotify when secrets exist).
+#
+# Each run discovers a bounded slice of new artists, fetches their albums and
+# tracks, enriches them, then imports everything into data/fielder.db with the
+# dedup-first importer, repairs any duplicates, rebuilds the search index and
+# commits the result — so the database is always in a consistent, working state
+# and stays well under GitHub's 100 MB file limit.
+
+on:
+  push:
+    paths:
+      - 'data/trigger-expand.txt'
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      artists:
+        description: 'New artists to discover this run'
+        default: '300'
+      albums_per_artist:
+        description: 'Albums per artist'
+        default: '10'
+      terms:
+        description: 'Seed terms to process'
+        default: '120'
+      countries:
+        description: 'MusicBrainz countries to browse'
+        default: '14'
+      charts:
+        description: 'Apple storefront charts to read'
+        default: '24'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: expand
+  cancel-in-progress: false
+
+jobs:
+  expand:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install app dependencies
+        run: |
+          if [ -f app/package-lock.json ]; then npm ci --prefix app --ignore-scripts; else npm install --prefix app --ignore-scripts; fi
+      - name: Resolve run parameters
+        env:
+          IN_ARTISTS: ${{ github.event.inputs.artists || '' }}
+          IN_ALBUMS: ${{ github.event.inputs.albums_per_artist || '' }}
+          IN_TERMS: ${{ github.event.inputs.terms || '' }}
+          IN_COUNTRIES: ${{ github.event.inputs.countries || '' }}
+          IN_CHARTS: ${{ github.event.inputs.charts || '' }}
+        run: |
+          # defaults live in data/catalog/expansion-config.json so a push-triggered
+          # run is bounded; workflow_dispatch inputs override them
+          node -e "
+            const fs=require('fs');
+            let cfg={};
+            try { cfg=JSON.parse(fs.readFileSync('data/catalog/expansion-config.json','utf8')); } catch(e){}
+            const map={artists:['LIMIT','IN_ARTISTS',120],albums_per_artist:['ALBUMS_PER_ARTIST','IN_ALBUMS',8],terms:['MAX_TERMS','IN_TERMS',60],countries:['MB_COUNTRIES','IN_COUNTRIES',6],charts:['CHARTS','IN_CHARTS',10]};
+            for (const [k,[name,inKey,def]] of Object.entries(map)) {
+              const val=process.env[inKey] || (cfg[k] != null ? cfg[k] : def);
+              fs.appendFileSync(process.env.GITHUB_ENV, 'EXPAND_'+name+'='+val+'\n');
+              console.log('EXPAND_'+name+'='+val);
+            }
+          "
+      - name: Probe providers
+        run: node scripts/catalog/expand.js probe
+      - name: Discover artists
+        run: node scripts/catalog/expand.js discover
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+      - name: Fetch albums and tracks
+        run: node scripts/catalog/expand.js albums
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+      - name: Enrich artists
+        run: node scripts/catalog/expand.js enrich
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+      - name: Import into database
+        run: node scripts/import.js
+      - name: Repair duplicates
+        run: node scripts/dedup-repair.js --apply
+      - name: Verify re-import is stable
+        run: |
+          node scripts/import.js > /tmp/reimport.log 2>&1
+          node -e "
+            const fs=require('fs');
+            const line=fs.readFileSync('/tmp/reimport.log','utf8').split('\n').find(l=>l.startsWith('import report: '));
+            const r=JSON.parse(line.slice('import report: '.length));
+            if (r.inserted !== 0) { console.error('RE-IMPORT NOT STABLE', r); process.exit(1); }
+            console.log('re-import stable:', r);
+          "
+      - name: Rebuild search index
+        run: node scripts/search-index.js
+      - name: Search sanity
+        run: |
+          node -e "
+          const s=require('./app/lib/search');
+          const checks=[['radiohead','artist'],['radiohaed','artist'],['amr diab','artist'],['ام كلثوم','artist'],['bjork','artist']];
+          for (const [q,kind] of checks) {
+            const r=s.search(q,{});
+            const top=(r.items&&r.items[0])||{};
+            if (top.kind!==kind) { console.error('search failed for', q, '->', top.kind, top.title); process.exit(1); }
+            console.log('search ok:', q, '->', top.title);
+          }
+          process.exit(0);
+          "
+      - name: Smoke tests
+        run: |
+          # run against a scratch copy so test accounts never land in the committed database
+          cp data/fielder.db /tmp/smoke.db
+          PORT=3123 FIELDER_DB=/tmp/smoke.db node app/server.js > /tmp/server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:3123/ >/dev/null && break; sleep 1; done
+          BASE=http://127.0.0.1:3123 node scripts/smoke-test.js
+          kill %1 2>/dev/null || true
+      - name: Check database integrity
+        run: |
+          node -e "
+            const D=require('./app/node_modules/better-sqlite3');
+            const db=new D('data/fielder.db',{readonly:true});
+            const ic=db.pragma('integrity_check')[0].integrity_check;
+            const fk=db.pragma('foreign_key_check').length;
+            if (ic!=='ok' || fk>0) { console.error('DB INTEGRITY FAILED', ic, 'fk', fk); process.exit(1); }
+            db.close();
+            console.log('integrity ok, fk 0');
+          "
+      - name: Check database size
+        run: |
+          node -e "
+            const fs=require('fs');
+            const bytes=fs.statSync('data/fielder.db').size;
+            console.log('database size', (bytes/1048576).toFixed(2), 'MB');
+            if (bytes > 95*1048576) { console.error('database too close to GitHub file limit'); process.exit(1); }
+          "
+      - name: Commit and push
+        run: |
+          git config user.name "FIELDER Catalog"
+          git config user.email "catalog@fielder.local"
+          node -e "const D=require('./app/node_modules/better-sqlite3'); const db=new D('data/fielder.db'); db.pragma('wal_checkpoint(TRUNCATE)'); db.close();"
+          rm -f data/fielder.db-wal data/fielder.db-shm
+          git add -A data/catalog/expansion data/fielder.db data/import-stats.json
+          git commit -m "data: catalog expansion [skip ci]" || echo "nothing to commit"
+          for i in 1 2 3; do git pull --rebase -q origin "${{ github.ref_name }}" && git push -q && break || sleep 5; done

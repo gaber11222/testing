@@ -1,0 +1,27 @@
+<div class="review-card">
+  <a class="poster" href="/<%= r.item_type %>/<%= r.item_slug || '' %>/">
+    <% if (r.item_image) { %><img loading="lazy" src="<%= r.item_image %>" alt=""><% } else { %><span class="ph">♪</span><% } %>
+  </a>
+  <div>
+    <div class="review-by">
+      <img class="avatar sm" src="<%= r.avatar || '/static/img/avatar-default.svg' %>" alt="">
+      <a href="/member/<%= r.username %>/"><%= r.display_name || r.username %></a>
+      <% if (r.rating) { %><%- h.stars(r.rating, {size:'sm'}) %><% } %>
+      <% if (r.liked_by_author) { %><span class="badge-liked">♥ Liked</span><% } %>
+      <span class="muted tiny"><%= h.timeAgo(r.created_at) %></span>
+    </div>
+    <h3 class="review-item-title"><a href="/<%= r.item_type %>/<%= r.item_id %>/"><%= r.item_title %></a> <span class="muted" style="font-weight:400;font-size:13px"><%= r.item_year || '' %></span></h3>
+    <div class="review-body">
+      <% if (r.contains_spoilers) { %><p><span class="spoiler" title="Click to reveal">This review contains spoilers — tap to read.</span></p><% } %>
+      <% var txt = String(r.body || ''); %>
+      <% if (txt.length > 420) { %><p><%= txt.slice(0, 420) %>… <a href="/<%= r.username %>/review/<%= r.id %>/">Read more</a></p><% } else { %><p><%= txt %></p><% } %>
+    </div>
+    <div class="review-foot">
+      <button data-like="review" data-id="<%= r.id %>" class="<%= r.liked ? 'liked' : '' %>">
+        <svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.7-9.5-9A5.4 5.4 0 0 1 12 6a5.4 5.4 0 0 1 9.5 6c-2 4.3-9.5 9-9.5 9z"/></svg>
+        <span data-like-count><%= r.like_count || '' %></span> <%= (r.like_count || 0) === 1 ? 'like' : 'likes' %>
+      </button>
+      <a href="/<%= r.username %>/review/<%= r.id %>/" style="color:inherit"><%= r.comment_count || 0 %> <%= (r.comment_count || 0) === 1 ? 'comment' : 'comments' %></a>
+    </div>
+  </div>
+</div>

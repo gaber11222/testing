@@ -1,0 +1,230 @@
+<%- include('partials/header') %>
+<div class="page" style="padding-top:14px">
+  <div class="container">
+    <div class="profile-head">
+      <% if (member.avatar) { %>
+        <img class="avatar xl" src="<%= member.avatar %>" alt="">
+      <% } else { %>
+        <span class="avatar xl" style="background:<%= h.colorFor(member.username) %>"><%= h.initials(member.display_name || member.username) %></span>
+      <% } %>
+      <div class="profile-info">
+        <h1 class="profile-name"><%= member.display_name || member.username %></h1>
+        <div class="profile-handle">@<%= member.username %> <% if (member.pronoun) { %>· <%= member.pronoun %><% } %> <% if (member.location) { %>· <%= member.location %><% } %></div>
+        <% if (member.bio) { %><div class="profile-bio"><%= member.bio %></div><% } %>
+        <% if (p.favArtist || p.favAlbum || p.favSong || p.latestFav) { %>
+        <div class="fav-strip">
+          <% if (p.favArtist) { %>
+          <div><a class="poster round" href="/artist/<%= p.favArtist.slug %>/"><img src="<%= p.favArtist.picture || '/static/img/empty-artist.svg' %>" alt=""></a><div class="fav-label">Favorite artist</div></div>
+          <% } %>
+          <% if (p.favAlbum) { %>
+          <div><a class="poster" href="/album/<%= p.favAlbum.slug %>/"><img src="<%= p.favAlbum.cover || '/static/img/empty.svg' %>" alt=""></a><div class="fav-label">Favorite album</div></div>
+          <% } %>
+          <% if (p.favSong) { %>
+          <div><a class="poster" href="/song/<%= p.favSong.slug %>/"><img src="<%= (favSongAlbum && favSongAlbum.cover) || '/static/img/empty.svg' %>" alt=""></a><div class="fav-label">Favorite song</div></div>
+          <% } else if (p.latestFav) { %>
+          <div><a class="poster" href="/song/<%= p.latestFav.slug %>/"><img src="/static/img/empty.svg" alt=""></a><div class="fav-label">5★ song</div></div>
+          <% } %>
+        </div>
+        <% } %>
+        <div class="profile-counts">
+          <div><a href="/member/<%= member.username %>/?tab=listening"><b><%= p.counts.rated %></b>Ratings</a></div>
+          <div><a href="/diary/<%= member.username %>/"><b><%= p.counts.diary %></b>Listens</a></div>
+          <div><a href="/member/<%= member.username %>/?tab=reviews"><b><%= p.counts.reviews %></b>Reviews</a></div>
+          <div><a href="/member/<%= member.username %>/?tab=lists"><b><%= p.counts.lists %></b>Lists</a></div>
+          <div><a href="/member/<%= member.username %>/?tab=followers"><b><%= p.counts.followers %></b>Followers</a></div>
+          <div><a href="/member/<%= member.username %>/?tab=following"><b><%= p.counts.following %></b>Following</a></div>
+        </div>
+        <div class="flex" style="margin-top:6px">
+          <% if (p.isSelf) { %>
+            <a class="btn btn-outline btn-sm" href="/settings">Edit profile</a>
+            <a class="btn btn-sm" href="/lists/new">New list</a>
+          <% } else if (user) { %>
+            <button class="btn btn-sm <%= p.isFollowing ? 'is-on' : '' %>" data-follow="<%= member.id %>"><%= p.isFollowing ? 'Following' : 'Follow' %></button>
+          <% } else { %>
+            <a class="btn btn-green btn-sm" href="/join">Join to follow</a>
+          <% } %>
+          <% if (member.website) { %><a class="btn btn-outline btn-sm" href="<%= member.website %>" target="_blank" rel="noopener">Website</a><% } %>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <% ['overview','listening','diary','reviews','lists','watchlist','followers','following','stats'].forEach(function (t) { %>
+        <a href="/member/<%= member.username %>/?tab=<%= t %>" class="<%= tab === t ? 'active' : '' %>"><%= t === 'watchlist' ? 'Want to listen' : t %></a>
+      <% }); %>
+    </div>
+
+    <div class="cols">
+      <div>
+        <% if (tab === 'overview') { %>
+          <div class="section-head"><h2>Recently rated</h2><a href="?tab=listening">All</a></div>
+          <% if (!data.recentRated.length) { %><div class="empty"><strong>Nothing rated yet</strong><%= p.isSelf ? 'Rate a song, album or artist to get started.' : 'This member has not rated anything yet.' %></div><% } %>
+          <div class="grid cols-6" style="margin-bottom:28px">
+            <% data.recentRated.forEach(function (r) { %>
+              <div class="card">
+                <a class="poster" href="/<%= r.item_type %>/<%= r.slug %>/"><img loading="lazy" src="<%= r.image || '/static/img/empty.svg' %>" alt="<%= r.title %>"></a>
+                <div class="card-meta"><span class="card-title"><a href="/<%= r.item_type %>/<%= r.slug %>/"><%= r.title %></a></span>
+                  <div class="card-stars"><%- h.stars(r.rating, {size:'sm'}) %> <span class="tiny muted"><%= r.item_type %></span></div></div>
+              </div>
+            <% }); %>
+          </div>
+
+          <% if (data.diaryRecent.length) { %>
+            <div class="section-head"><h2>Recent listens</h2><a href="/diary/<%= member.username %>/">Diary</a></div>
+            <div class="panel" style="margin-bottom:28px">
+              <% data.diaryRecent.forEach(function (d) { %>
+                <div class="activity-row">
+                  <div class="poster" style="width:38px;flex:0 0 auto"><img src="<%= d.cover || '/static/img/empty.svg' %>" alt=""></div>
+                  <div class="activity-body">
+                    <div class="activity-text"><a href="/<%= d.item_type %>/<%= d.item_slug %>/"><%= d.item_title %></a>
+                      <span class="verb">· <%= h.dateLong(d.listened_on) %></span><% if (d.relisten) { %> <span class="badge-rewatch">Relisten</span><% } %></div>
+                    <% if (d.rating) { %><div class="card-stars"><%- h.stars(d.rating, {size:'sm'}) %></div><% } %>
+                  </div>
+                </div>
+              <% }); %>
+            </div>
+          <% } %>
+
+          <% if (data.reviews && data.reviews.length) { %>
+            <div class="section-head"><h2>Reviews</h2><a href="?tab=reviews">All</a></div>
+            <% data.reviews.forEach(function (r) { %><%- include('partials/review-card', { r: r }) %><% }); %>
+          <% } %>
+
+          <% if (data.lists && data.lists.length) { %>
+            <div class="section-head" style="margin-top:28px"><h2>Lists</h2><a href="?tab=lists">All</a></div>
+            <div class="grid cols-3"><% data.lists.forEach(function (l) { %><%- include('partials/list-card', { l: l }) %><% }); %></div>
+          <% } %>
+        <% } %>
+
+        <% if (tab === 'listening') { %>
+          <% if (!data.recentRated.length) { %><div class="empty"><strong>Nothing rated yet</strong></div><% } %>
+          <div class="grid cols-6">
+            <% data.recentRated.forEach(function (r) { %>
+              <div class="card">
+                <a class="poster" href="/<%= r.item_type %>/<%= r.slug %>/"><img loading="lazy" src="<%= r.image || '/static/img/empty.svg' %>" alt="<%= r.title %>"></a>
+                <div class="card-meta"><span class="card-title"><a href="/<%= r.item_type %>/<%= r.slug %>/"><%= r.title %></a></span>
+                  <div class="card-stars"><%- h.stars(r.rating, {size:'sm'}) %></div></div>
+              </div>
+            <% }); %>
+          </div>
+        <% } %>
+
+        <% if (tab === 'diary') { %>
+          <% if (!data.entries.length) { %><div class="empty"><strong>No diary entries</strong></div><% } %>
+          <div class="panel">
+            <% data.entries.forEach(function (d) { %>
+              <div class="activity-row">
+                <div class="poster" style="width:46px;flex:0 0 auto"><img src="<%= d.cover || '/static/img/empty.svg' %>" alt=""></div>
+                <div class="activity-body">
+                  <div class="activity-text"><a href="/<%= d.item_type %>/<%= d.item_slug %>/"><%= d.item_title %></a>
+                    <span class="verb">· <%= h.dateLong(d.listened_on) %></span>
+                    <% if (d.relisten) { %><span class="badge-rewatch">Relisten</span><% } %>
+                    <% if (d.is_private) { %><span class="pill">Private</span><% } %>
+                  </div>
+                  <% if (d.rating) { %><div class="card-stars"><%- h.stars(d.rating, {size:'sm'}) %></div><% } %>
+                  <% if (d.note) { %><div class="small muted" style="margin-top:3px"><%= d.note %></div><% } %>
+                </div>
+              </div>
+            <% }); %>
+          </div>
+        <% } %>
+
+        <% if (tab === 'reviews') { %>
+          <% if (!data.reviews.length) { %><div class="empty"><strong>No reviews yet</strong></div><% } %>
+          <% data.reviews.forEach(function (r) { %><%- include('partials/review-card', { r: r }) %><% }); %>
+        <% } %>
+
+        <% if (tab === 'lists') { %>
+          <% if (!data.lists.length) { %><div class="empty"><strong>No lists yet</strong><% if (p.isSelf) { %><a href="/lists/new">Create your first list</a><% } %></div><% } %>
+          <div class="grid cols-3"><% data.lists.forEach(function (l) { %><%- include('partials/list-card', { l: l }) %><% }); %></div>
+        <% } %>
+
+        <% if (tab === 'watchlist') { %>
+          <% if (!data.watchlist.length) { %><div class="empty"><strong>Nothing on the list yet</strong>Songs, albums and artists marked "want to listen" show up here.</div><% } %>
+          <div class="grid cols-6">
+            <% data.watchlist.forEach(function (w) { %>
+              <div class="card">
+                <a class="poster" href="/<%= w.item_type %>/<%= w.slug %>/"><img src="<%= w.image || '/static/img/empty.svg' %>" alt="<%= w.title %>"></a>
+                <div class="card-meta"><span class="card-title"><a href="/<%= w.item_type %>/<%= w.slug %>/"><%= w.title %></a></span><div class="card-sub"><%= w.artist_name || w.item_type %></div></div>
+              </div>
+            <% }); %>
+          </div>
+        <% } %>
+
+        <% if (tab === 'followers' || tab === 'following') { %>
+          <% var people = tab === 'followers' ? data.followers : data.following; %>
+          <% if (!people.length) { %><div class="empty"><strong>Nobody here yet</strong></div><% } %>
+          <div class="panel">
+            <% people.forEach(function (m) { %>
+              <div class="member-row">
+                <img class="avatar" src="<%= m.avatar || '/static/img/avatar-default.svg' %>" alt="">
+                <div style="flex:1;min-width:0"><a class="member-name" href="/member/<%= m.username %>/"><%= m.display_name || m.username %></a><div class="member-sub">@<%= m.username %></div></div>
+                <a class="btn btn-sm btn-outline" href="/member/<%= m.username %>/">Profile</a>
+              </div>
+            <% }); %>
+          </div>
+        <% } %>
+
+        <% if (tab === 'stats') { var s = data.stats; %>
+          <div class="stat-grid" style="margin-bottom:24px">
+            <div class="stat-box"><div class="num"><%= s.total %></div><div class="lbl">Ratings</div></div>
+            <div class="stat-box"><div class="num"><%= s.avg ? s.avg.toFixed(2) : '—' %></div><div class="lbl">Average rating</div></div>
+            <div class="stat-box"><div class="num"><%= p.counts.diary %></div><div class="lbl">Listens</div></div>
+            <div class="stat-box"><div class="num"><%= p.counts.reviews %></div><div class="lbl">Reviews</div></div>
+          </div>
+          <div class="two-col">
+            <div>
+              <div class="sidebar-title">Rating distribution</div>
+              <% s.byStar.slice().reverse().forEach(function (r) { %>
+                <div class="flex tiny" style="gap:8px;margin-bottom:4px">
+                  <span style="width:26px"><%= r.rating %></span>
+                  <div class="bar" style="flex:1"><span style="width:<%= s.total ? r.c / s.total * 100 : 0 %>%"></span></div>
+                  <span style="width:34px;text-align:right"><%= r.c %></span>
+                </div>
+              <% }); %>
+              <div class="sidebar-title" style="margin-top:22px">By type</div>
+              <% s.byType.forEach(function (t) { %>
+                <div class="flex small" style="justify-content:space-between;border-bottom:1px solid #26303a;padding:6px 0"><span style="text-transform:capitalize"><%= t.item_type %>s</span><b style="color:#fff"><%= t.c %></b></div>
+              <% }); %>
+            </div>
+            <div>
+              <div class="sidebar-title">Top genres</div>
+              <% s.genres.forEach(function (g) { %>
+                <div class="flex small" style="justify-content:space-between;border-bottom:1px solid #26303a;padding:6px 0"><span><a href="/genre/<%= h.slugify ? h.slugify(g[0]) : g[0].toLowerCase().replace(/[^a-z0-9]+/g,'-') %>/"><%= g[0] %></a></span><b style="color:#fff"><%= g[1] %></b></div>
+              <% }); %>
+              <div class="sidebar-title" style="margin-top:22px">Most rated artists</div>
+              <% s.topArtists.forEach(function (a) { %>
+                <div class="member-row"><div class="poster round" style="width:28px;flex:0 0 auto"><img src="<%= a.picture || '/static/img/empty-artist.svg' %>" alt=""></div>
+                  <div style="flex:1"><a class="member-name" href="/artist/<%= a.slug %>/"><%= a.name %></a></div><span class="small muted"><%= a.c %></b></span></div>
+              <% }); %>
+            </div>
+          </div>
+        <% } %>
+      </div>
+
+      <aside>
+        <% if (member.favorite_artist_id) { var fa = data.stats; } %>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Member since</div>
+          <p class="small"><%= h.dateLong(member.created_at) %></p>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Favorites</div>
+          <% if (p.favArtist) { %><div class="member-row"><div class="poster round" style="width:28px"><img src="<%= p.favArtist.picture || '/static/img/empty-artist.svg' %>" alt=""></div><a class="member-name" href="/artist/<%= p.favArtist.slug %>/"><%= p.favArtist.name %></a></div><% } %>
+          <% if (p.favAlbum) { %><div class="member-row"><div class="poster" style="width:28px"><img src="<%= p.favAlbum.cover || '/static/img/empty.svg' %>" alt=""></div><a class="member-name" href="/album/<%= p.favAlbum.slug %>/"><%= p.favAlbum.title %></a></div><% } %>
+          <% if (p.favSong) { %><div class="member-row"><div class="poster" style="width:28px"><img src="/static/img/empty.svg" alt=""></div><a class="member-name" href="/song/<%= p.favSong.slug %>/"><%= p.favSong.title %></a></div><% } %>
+          <% if (!p.favArtist && !p.favAlbum && !p.favSong) { %><p class="small muted">No favorites picked yet.</p><% } %>
+          <% if (p.isSelf) { %><a class="btn btn-outline btn-sm btn-full" style="margin-top:8px" href="/settings">Pick favorites</a><% } %>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Shortcuts</div>
+          <p class="small"><a href="/member/<%= member.username %>/?tab=stats">Statistics</a><br>
+          <a href="/diary/<%= member.username %>/">Listening diary</a><br>
+          <a href="/watchlist/<%= member.username %>/">Want to listen</a><br>
+          <a href="/member/<%= member.username %>/?tab=reviews">Reviews</a></p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

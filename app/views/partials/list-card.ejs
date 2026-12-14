@@ -1,0 +1,26 @@
+<%
+  /* Defensive: lists are always rendered from a row that carries the owner's
+     username, but fall back to the logged-in member so a link can never be
+     emitted as "//list/..." if a query ever omits the join. */
+  var owner = (l && l.username) || (typeof user !== 'undefined' && user ? user.username : '');
+  var listUrl = '/' + owner + '/list/' + (l ? l.slug : '') + '/';
+%>
+<div class="list-card">
+  <a href="<%= listUrl %>" style="display:block">
+    <div class="list-covers">
+      <% (l.covers || []).slice(0, 4).forEach(function (c) { %>
+        <div class="poster"><% if (c.image) { %><img loading="lazy" src="<%= c.image %>" alt=""><% } else { %><span class="ph">♪</span><% } %></div>
+      <% }); %>
+      <% for (var i = (l.covers || []).length; i < 4; i++) { %><div class="poster"><span class="ph">♪</span></div><% } %>
+    </div>
+  </a>
+  <div class="list-card-body">
+    <a class="list-title" href="<%= listUrl %>"><%= l.title %></a>
+    <% if (l.description) { %><div class="list-desc"><%= String(l.description).slice(0, 110) %></div><% } %>
+    <div class="list-meta">
+      <span><%= l.item_count %> items</span>
+      <% if (owner) { %><span>by <a href="/member/<%= owner %>/"><%= l.display_name || owner %></a></span><% } %>
+      <% if (l.is_private) { %><span class="pill">Private</span><% } %>
+    </div>
+  </div>
+</div>

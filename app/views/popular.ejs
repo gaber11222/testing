@@ -1,0 +1,40 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <h1 class="page-title">Popular this week</h1>
+    <p class="page-sub">The most-rated songs, albums and artists across FIELDER in the last seven days</p>
+    <div class="grid cols-6" style="margin-bottom:34px">
+      <% items.forEach(function (p) { %>
+        <div class="card">
+          <a class="poster <%= p.item_type === 'artist' ? 'round' : '' %>" href="/<%= p.item_type %>/<%= p.slug %>/">
+            <img loading="lazy" src="<%= p.image || (p.item_type === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt="<%= p.title %>">
+            <span class="poster-badge"><%= p.item_type %></span>
+          </a>
+          <div class="card-meta"><span class="card-title"><a href="/<%= p.item_type %>/<%= p.slug %>/"><%= p.title %></a></span>
+            <div class="card-stars"><%- h.stars(p.avg_rating, {size:'sm'}) %> <span class="tiny muted"><%= p.rating_count %></span></div></div>
+        </div>
+      <% }); %>
+    </div>
+
+    <div class="two-col">
+      <div>
+        <div class="section-head"><h2>Trending songs</h2><a href="/charts/">Charts</a></div>
+        <div class="tracklist">
+          <% trendingSongs.forEach(function (s, i) { %>
+            <div class="track-row"><span class="track-no"><%= i + 1 %></span>
+              <span class="track-name"><a href="/song/<%= s.slug %>/"><%= s.title %></a> <span class="feat">· <%= s.artist_name %></span></span>
+              <span class="tiny muted"><%= s.listens %> logs</span></div>
+          <% }); %>
+        </div>
+      </div>
+      <div>
+        <div class="section-head"><h2>Popular reviews</h2><a href="/reviews/popular/this/week/">More</a></div>
+        <% newReviews.forEach(function (r) { %><%- include('partials/review-card', { r: r }) %><% }); %>
+      </div>
+    </div>
+
+    <div class="section-head" style="margin-top:34px"><h2>Popular lists</h2><a href="/lists/">All lists</a></div>
+    <div class="grid cols-3" style="gap:20px"><% newLists.forEach(function (l) { %><%- include('partials/list-card', { l: l }) %><% }); %></div>
+  </div>
+</div>
+<%- include('partials/footer') %>

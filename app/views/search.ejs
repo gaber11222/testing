@@ -1,0 +1,140 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <div class="search-head">
+      <form action="/search" method="get">
+        <div class="search-big">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4.2-4.2"></path></svg>
+          <input type="text" name="q" value="<%= q %>" placeholder="Search songs, albums, artists, labels, genres or members…" autofocus>
+        </div>
+        <div class="search-filters">
+          <select name="type">
+            <option value="">Everything</option>
+            <option value="song" <%= type === 'song' ? 'selected' : '' %>>Songs</option>
+            <option value="album" <%= type === 'album' ? 'selected' : '' %>>Albums</option>
+            <option value="artist" <%= type === 'artist' ? 'selected' : '' %>>Artists</option>
+            <option value="label" <%= type === 'label' ? 'selected' : '' %>>Labels</option>
+            <option value="genre" <%= type === 'genre' ? 'selected' : '' %>>Genres</option>
+          </select>
+          <select name="sort">
+            <option value="">Best match</option>
+            <option value="name" <%= sort === 'name' ? 'selected' : '' %>>Name</option>
+            <option value="year" <%= sort === 'year' ? 'selected' : '' %>>Newest</option>
+          </select>
+          <button class="btn btn-sm">Search</button>
+        </div>
+      </form>
+    </div>
+
+    <% if (!q) { %>
+      <div class="empty"><strong>Find anything in music</strong>Search songs, albums, artists, labels and genres across the whole catalog. Try "Radiohead", "trip hop", "Blue Monday", "Björk" or "أم كلثوم".</div>
+    <% } else { %>
+
+      <% if (suggestions && suggestions.length) { %>
+        <div class="search-didyoumean small" style="margin:14px 0 4px;color:#8fa3b5">
+          <%= fuzzy ? 'Showing close matches — did you mean' : 'Did you mean' %>:
+          <% suggestions.slice(0, 5).forEach(function (s, i) { %><a href="/search?q=<%= encodeURIComponent(s) %><%= type ? '&type=' + encodeURIComponent(type) : '' %>" style="color:var(--green)"><%= s %></a><%= i < Math.min(suggestions.length, 5) - 1 ? ', ' : '' %><% }); %>
+        </div>
+      <% } %>
+
+      <% if (!type) { %>
+        <% if (artistsTop.length) { %>
+        <div class="between" style="margin:16px 0 8px"><h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:#8fa3b5">Artists</h2><a class="small" href="/search?q=<%= encodeURIComponent(q) %>&type=artist">See all</a></div>
+        <div class="grid cols-4">
+          <% artistsTop.forEach(function (a) { %>
+            <div class="card" style="display:flex;gap:10px;align-items:center">
+              <a class="poster round" style="width:48px;flex:0 0 auto" href="/artist/<%= a.slug %>/"><img src="<%= a.image || '/static/img/empty-artist.svg' %>" alt=""></a>
+              <div><span class="card-title"><a href="/artist/<%= a.slug %>/"><%= a.title %></a></span><div class="card-sub"><%= a.sub || 'Artist' %></div></div>
+            </div>
+          <% }); %>
+        </div>
+        <% } %>
+
+        <% if (albumsTop.length) { %>
+        <div class="between" style="margin:26px 0 8px"><h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:#8fa3b5">Albums &amp; releases</h2><a class="small" href="/search?q=<%= encodeURIComponent(q) %>&type=album">See all</a></div>
+        <div class="grid cols-4">
+          <% albumsTop.forEach(function (a) { %>
+            <div class="card" style="display:flex;gap:10px;align-items:center">
+              <a class="poster" style="width:48px;flex:0 0 auto" href="/album/<%= a.slug %>/"><img src="<%= a.image || '/static/img/empty.svg' %>" alt=""></a>
+              <div><span class="card-title"><a href="/album/<%= a.slug %>/"><%= a.title %></a></span><div class="card-sub"><%= a.artist_name %><%= a.year ? ' · ' + a.year : '' %></div></div>
+            </div>
+          <% }); %>
+        </div>
+        <% } %>
+
+        <% if (songsTop.length) { %>
+        <div class="between" style="margin:26px 0 8px"><h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:#8fa3b5">Songs</h2><a class="small" href="/search?q=<%= encodeURIComponent(q) %>&type=song">See all</a></div>
+        <div class="grid cols-4">
+          <% songsTop.forEach(function (s) { %>
+            <div class="card" style="display:flex;gap:10px;align-items:center">
+              <a class="poster" style="width:48px;flex:0 0 auto" href="/song/<%= s.slug %>/"><img src="<%= s.image || '/static/img/empty.svg' %>" alt=""></a>
+              <div><span class="card-title"><a href="/song/<%= s.slug %>/"><%= s.title %></a></span><div class="card-sub"><%= s.sub %></div></div>
+            </div>
+          <% }); %>
+        </div>
+        <% } %>
+
+        <% if (labelsTop && labelsTop.length) { %>
+        <div class="between" style="margin:26px 0 8px"><h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:#8fa3b5">Labels</h2><a class="small" href="/search?q=<%= encodeURIComponent(q) %>&type=label">See all</a></div>
+        <div class="grid cols-4">
+          <% labelsTop.forEach(function (l) { %>
+            <div class="card" style="display:flex;gap:10px;align-items:center">
+              <span class="poster" style="width:48px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:#1b2228;color:#8fa3b5;font-weight:800">L</span>
+              <div><span class="card-title"><a href="/search?q=<%= encodeURIComponent(l.title) %>&type=album"><%= l.title %></a></span><div class="card-sub"><%= l.sub %></div></div>
+            </div>
+          <% }); %>
+        </div>
+        <% } %>
+
+        <% if (genresTop && genresTop.length) { %>
+        <div class="between" style="margin:26px 0 8px"><h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:#8fa3b5">Genres</h2><a class="small" href="/genres/">All genres</a></div>
+        <div class="grid cols-4">
+          <% genresTop.forEach(function (g) { %>
+            <div class="card" style="display:flex;gap:10px;align-items:center">
+              <span class="poster" style="width:48px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:#1b2228;color:#8fa3b5;font-weight:800">G</span>
+              <div><span class="card-title"><a href="/genre/<%= g.slug %>/"><%= g.title %></a></span><div class="card-sub"><%= g.sub %></div></div>
+            </div>
+          <% }); %>
+        </div>
+        <% } %>
+
+        <% if (membersTop.length) { %>
+          <div class="between" style="margin:26px 0 8px"><h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:#8fa3b5">Members</h2><a class="small" href="/members?q=<%= encodeURIComponent(q) %>">See all</a></div>
+          <div class="grid cols-4">
+            <% membersTop.forEach(function (m) { %>
+              <div class="card" style="display:flex;gap:10px;align-items:center">
+                <img class="avatar" style="width:40px;height:40px" src="<%= m.avatar || '/static/img/avatar-default.svg' %>" alt="">
+                <div><span class="card-title"><a href="/member/<%= m.username %>/"><%= m.display_name || m.username %></a></span><div class="card-sub">@<%= m.username %></div></div>
+              </div>
+            <% }); %>
+          </div>
+        <% } %>
+
+        <% if (!artistsTop.length && !albumsTop.length && !songsTop.length && !membersTop.length && !(labelsTop && labelsTop.length) && !(genresTop && genresTop.length)) { %>
+          <div class="empty"><strong>No results for "<%= q %>"</strong>Try a different spelling or a broader term.</div>
+        <% } %>
+      <% } else { %>
+        <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:#8fa3b5;margin:20px 0 10px"><%= (type.charAt(0).toUpperCase() + type.slice(1)).replace(/s$/, '') %> results (<%= total %>)</h2>
+        <% if (!results.length) { %><div class="empty"><strong>No results</strong>Try a different spelling or a broader term.</div><% } %>
+        <% results.forEach(function (r) { %>
+          <div class="result-row">
+            <a class="poster <%= r.item_type === 'artist' ? 'round' : '' %>" href="<%= r.url %>">
+              <% if (r.item_type === 'label' || r.item_type === 'genre') { %>
+                <span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;background:#1b2228;color:#8fa3b5;font-weight:800"><%= r.item_type === 'label' ? 'L' : 'G' %></span>
+              <% } else { %>
+                <img src="<%= r.image || (r.item_type === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt="">
+              <% } %>
+            </a>
+            <div style="flex:1;min-width:0">
+              <a class="result-title" href="<%= r.url %>"><%= r.title %></a>
+              <div class="result-sub"><% if (r.sub_slug && r.item_type !== 'artist' && r.item_type !== 'label' && r.item_type !== 'genre') { %><a href="/artist/<%= r.sub_slug %>/"><%= r.sub %></a><% } else { %><%= r.sub || '' %><% } %><%= r.year && !(String(r.sub || '').includes(String(r.year))) ? ' · ' + r.year : '' %></div>
+            </div>
+            <span class="result-type"><%= r.item_type %></span>
+          </div>
+        <% }); %>
+        <%- include('partials/pagination', { page: page, perPage: per, total: total, base: '/search?q=' + encodeURIComponent(q) + '&type=' + type + '&sort=' + sort }) %>
+      <% } %>
+    <% } %>
+  </div>
+</div>
+<%- include('partials/footer') %>

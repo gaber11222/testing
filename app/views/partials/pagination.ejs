@@ -1,0 +1,18 @@
+<%
+  var totalPages = Math.max(1, Math.ceil(total / perPage));
+  var start = Math.max(1, page - 2), end = Math.min(totalPages, page + 2);
+  var sep = (base || '?').indexOf('?') >= 0 ? '&' : '?';
+  var pre = (base || '?');
+  function pg(n) { return (pre.indexOf('=') >= 0 || pre.indexOf('&') >= 0 ? pre : pre) + 'page=' + n; }
+%>
+<% if (totalPages > 1) { %>
+<nav class="pagination" aria-label="Pagination">
+  <% if (page > 1) { %><a href="<%= pg(page - 1) %>">‹ Prev</a><% } %>
+  <% if (start > 1) { %><a href="<%= pg(1) %>">1</a><% if (start > 2) { %><span class="gap">…</span><% } %><% } %>
+  <% for (var i = start; i <= end; i++) { %>
+    <% if (i === page) { %><span class="current"><%= i %></span><% } else { %><a href="<%= pg(i) %>"><%= i %></a><% } %>
+  <% } %>
+  <% if (end < totalPages) { %><% if (end < totalPages - 1) { %><span class="gap">…</span><% } %><a href="<%= pg(totalPages) %>"><%= totalPages %></a><% } %>
+  <% if (page < totalPages) { %><a href="<%= pg(page + 1) %>">Next ›</a><% } %>
+</nav>
+<% } %>

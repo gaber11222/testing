@@ -1,0 +1,18 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-narrow">
+    <p class="small muted"><a href="/<%= itemType %>/<%= item.slug %>/">← Back to <%= item.title || item.name %></a></p>
+    <h1 class="page-title">Reviews</h1>
+    <p class="page-sub"><%= total %> reviews of <a href="/<%= itemType %>/<%= item.slug %>/"><%= item.title || item.name %></a></p>
+    <div class="sort-bar">
+      <span class="label">Sort</span>
+      <a href="?sort=likes" class="<%= !query.sort || query.sort === 'likes' ? 'active' : '' %>">Most liked</a>
+      <a href="?sort=recent" class="<%= query.sort === 'recent' ? 'active' : '' %>">Newest</a>
+      <a href="?sort=rating-high" class="<%= query.sort === 'rating-high' ? 'active' : '' %>">Highest rated</a>
+    </div>
+    <% if (!reviews.length) { %><div class="empty"><strong>No reviews yet</strong>Be the first to review this <%= itemType %>.</div><% } %>
+    <% reviews.forEach(function (r) { %><%- include('partials/review-card', { r: r }) %><% }); %>
+    <%- include('partials/pagination', { page: page, perPage: per, total: total, base: '?sort=' + (query.sort || 'likes') }) %>
+  </div>
+</div>
+<%- include('partials/footer') %>

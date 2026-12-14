@@ -1,0 +1,167 @@
+<%- include('partials/header') %>
+<div class="backdrop">
+  <div class="container backdrop-inner">
+    <div class="item-hero">
+      <div class="item-poster <%= item.is_artist_picture ? 'round' : '' %>">
+        <a class="poster" href="/album/<%= album ? album.slug : '' %>/">
+          <img src="<%= item.image || '/static/img/empty.svg' %>" alt="<%= item.title %>">
+        </a>
+      </div>
+      <div class="item-main">
+        <h1 class="item-title"><%= item.title %> <span class="year"><%= album && album.year ? '(' + album.year + ')' : '' %></span></h1>
+        <div class="item-subtitle">Song by <a href="/artist/<%= artist.slug %>/"><%= artist.name %></a></div>
+        <div class="item-credits">
+          <% if (album) { %>From the <a href="/album/<%= album.slug %>/">album <%= album.title %></a><% } %>
+          <% if (item.duration) { %> · <%= h.durationText(item.duration) %><% } %>
+          <% if (item.track_no) { %> · Track <%= item.track_no %><% } %>
+        </div>
+        <div class="item-synopsis">
+          <% if (artist.description) { %><%= artist.description %><% } %>
+        </div>
+        <div class="item-stats">
+          <div class="item-stat">
+            <div class="k">Average rating</div>
+            <div class="v"><span data-rating-for="song-<%= item.id %>"><%= summary.count ? summary.average.toFixed(2) : '—' %></span>
+              <%- h.stars(summary.average, {size:'sm'}) %>
+            </div>
+          </div>
+          <div class="item-stat"><div class="k">Ratings</div><div class="v" data-count-for="song-<%= item.id %>"><%= summary.count %></div></div>
+          <div class="item-stat"><div class="k">Reviews</div><div class="v"><%= reviewCount %></div></div>
+          <div class="item-stat"><div class="k">Likes</div><div class="v"><%= likeTotal %></div></div>
+        </div>
+        <div class="item-actions">
+          <% if (user) { %>
+            <%- h.ratingWidget('song', item.id, myRating, {cls:'lg'}) %>
+            <button class="btn btn-sm <%= inWant ? 'is-on' : '' %>" data-watch data-type="song" data-id="<%= item.id %>"><span data-label><%= inWant ? 'In your want-to-listen' : 'Want to listen' %></span></button>
+            <button class="btn btn-sm" data-open-modal="log-modal">Log</button>
+            <button class="btn btn-sm" data-open-modal="review-modal"><%= myReview ? 'Edit review' : 'Review' %></button>
+            <button class="btn btn-sm" data-open-modal="list-modal">Add to list</button>
+            <button class="btn btn-sm" data-like="song" data-id="<%= item.id %>">Like</button>
+          <% } else { %>
+            <a class="btn btn-green" href="/join">Sign in to rate</a>
+            <a class="btn btn-outline" href="/join">Want to listen</a>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+  <div class="container">
+    <div class="cols">
+      <div>
+        <!-- Lyrics / about -->
+        <% if (item.lyrics) { %>
+        <div class="panel" style="margin-bottom:24px">
+          <div class="sidebar-title">Lyrics</div>
+          <div class="small" style="white-space:pre-line;color:#b8c7d5"><%= item.lyrics %></div>
+        </div>
+        <% } %>
+
+        <!-- Rating distribution -->
+        <div class="section-head" style="margin-top:6px"><h2>Ratings</h2><span class="small muted"><%= summary.count %> ratings</span></div>
+        <div class="panel" style="margin-bottom:26px">
+          <div class="flex" style="gap:20px;align-items:flex-start">
+            <div style="text-align:center;flex:0 0 auto">
+              <div style="font-size:40px;font-weight:800;color:#fff;line-height:1"><%= summary.count ? summary.average.toFixed(2) : '—' %></div>
+              <%- h.stars(summary.average) %>
+              <div class="tiny muted"><%= summary.count %> ratings</div>
+            </div>
+            <div style="flex:1;min-width:0">
+              <% summary.distribution.slice().reverse().forEach(function (d) { %>
+                <div class="flex tiny" style="gap:8px;margin-bottom:3px">
+                  <span style="width:26px;color:#7a8fa3"><%= d.value %></span>
+                  <div class="bar" style="flex:1"><span style="width:<%= summary.count ? (d.count / summary.count * 100) : 0 %>%"></span></div>
+                  <span style="width:34px;text-align:right;color:#7a8fa3"><%= d.count %></span>
+                </div>
+              <% }); %>
+            </div>
+          </div>
+        </div>
+
+        <!-- Review composer -->
+        <% if (user) { %>
+        <div class="section-head"><h2>Add a review</h2></div>
+        <form method="post" action="/<%= item.slug %>/review" class="panel" style="margin-bottom:30px">
+          <div class="flex wrap" style="margin-bottom:10px">
+            <%- h.ratingWidget('song', item.id, myRating) %>
+            <label class="checkbox"><input type="checkbox" name="contains_spoilers" value="1" <%= myReview && myReview.contains_spoilers ? 'checked' : '' %>> Contains spoilers</label>
+            <label class="checkbox"><input type="checkbox" name="is_private" value="1" <%= myReview && myReview.is_private ? 'checked' : '' %>> Private</label>
+          </div>
+          <textarea name="body" rows="4" placeholder="Share your thoughts on this song…" required><%= myReview ? myReview.body : '' %></textarea>
+          <div class="flex" style="justify-content:flex-end;margin-top:10px">
+            <% if (myReview) { %><a class="btn btn-outline btn-sm" href="/<%= user.username %>/review/<%= myReview.id %>/?delete=1">Delete review</a><% } %>
+            <button class="btn btn-green btn-sm" type="submit"><%= myReview ? 'Update review' : 'Publish review' %></button>
+          </div>
+        </form>
+        <% } %>
+
+        <!-- Reviews -->
+        <div class="section-head"><h2>Reviews</h2><a href="/song/<%= item.slug %>/reviews/">All reviews (<%= reviewCount %>)</a></div>
+        <% if (!reviews.length) { %><div class="empty"><strong>No reviews yet</strong>Be the first to review this song.</div><% } %>
+        <% reviews.forEach(function (r) { %><%- include('partials/review-card', { r: r }) %><% }); %>
+
+        <!-- Appears on -->
+        <div style="margin-top:34px">
+          <div class="section-head"><h2>Appears on</h2></div>
+          <div class="grid cols-5">
+            <% appearsOn.forEach(function (a) { %>
+              <div class="card">
+                <a class="poster" href="/album/<%= a.slug %>/"><img loading="lazy" src="<%= a.cover || '/static/img/empty.svg' %>" alt="<%= a.title %>"></a>
+                <div class="card-meta"><span class="card-title"><a href="/album/<%= a.slug %>/"><%= a.title %></a></span><div class="card-sub"><%= a.year || '' %> · <%= a.album_type %></div></div>
+              </div>
+            <% }); %>
+          </div>
+        </div>
+
+        <!-- Related songs -->
+        <div style="margin-top:34px">
+          <div class="section-head"><h2>More by <%= artist.name %></h2><a href="/artist/<%= artist.slug %>/">All songs</a></div>
+          <div class="tracklist">
+            <% related.forEach(function (s) { %>
+              <div class="track-row">
+                <div class="track-name"><a href="/song/<%= s.slug %>/"><%= s.title %></a> <span class="feat"><%= s.album_title ? '· ' + s.album_title : '' %></span></div>
+                <div class="track-dur"><%= h.durationText(s.duration) %></div>
+              </div>
+            <% }); %>
+          </div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Song details</div>
+          <div class="detail-list" style="grid-template-columns:1fr">
+            <div><div class="k">Artist</div><div class="v"><a href="/artist/<%= artist.slug %>/"><%= artist.name %></a></div></div>
+            <div><div class="k">Album</div><div class="v"><% if (album) { %><a href="/album/<%= album.slug %>/"><%= album.title %></a><% } else { %>—<% } %></div></div>
+            <div><div class="k">Released</div><div class="v"><%= album && album.release_date ? h.dateLong(album.release_date) : '—' %></div></div>
+            <div><div class="k">Duration</div><div class="v"><%= item.duration ? h.durationText(item.duration) : '—' %></div></div>
+            <div><div class="k">Track</div><div class="v"><%= item.track_no ? item.track_no + (album ? ' of ' + album.nb_tracks : '') : '—' %></div></div>
+            <div><div class="k">Genres</div><div class="v"><% genres.forEach(function (g) { %><a class="chip" href="/genre/<%= g.slug %>/"><%= g.name %></a><% }); %></div></div>
+          </div>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Members who liked this</div>
+          <% if (!likers.length) { %><p class="small muted">No likes yet.</p><% } %>
+          <% likers.forEach(function (l) { %>
+            <div class="member-row"><img class="avatar sm" src="<%= l.avatar || '/static/img/avatar-default.svg' %>" alt="">
+              <div style="min-width:0"><a class="member-name" href="/member/<%= l.username %>/"><%= l.display_name || l.username %></a></div></div>
+          <% }); %>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Recent activity</div>
+          <% if (!activity.length) { %><p class="small muted">No activity yet.</p><% } %>
+          <% activity.forEach(function (a) { %>
+            <div class="member-row"><img class="avatar sm" src="<%= a.avatar || '/static/img/avatar-default.svg' %>" alt="">
+              <div style="min-width:0"><a class="member-name" href="/member/<%= a.username %>/"><%= a.display_name || a.username %></a>
+                <div class="member-sub"><%= a.verb %> · <%= h.timeAgo(a.created_at) %></div></div></div>
+          <% }); %>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<%- include('partials/item-modals', { item: item, itemType: 'song', myReview: myReview, lists: myLists }) %>
+<%- include('partials/footer') %>

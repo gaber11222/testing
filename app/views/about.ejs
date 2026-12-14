@@ -1,0 +1,25 @@
+<%- include('partials/header') %>
+<div class="page"><div class="container-narrow">
+  <h1 class="page-title">About FIELDER</h1>
+  <p class="page-sub">A social music diary for songs, albums and artists.</p>
+  <div class="panel">
+    <p>FIELDER lets you track the music you listen to, rate it on a five-star scale with halves, write reviews, keep a listening diary, build lists and follow other members.</p>
+    <p>Unlike film, music has three independent entities here — <a href="/songs/">songs</a>, <a href="/albums/">albums</a> and <a href="/artists/">artists</a> — each with its own page, artwork, ratings and reviews.</p>
+    <h3>Where the data comes from</h3>
+    <ul class="small">
+      <li>Catalog metadata and artwork: Deezer public API (artists, releases, track lists, durations, labels).</li>
+      <li>Genres and artist identifiers: MusicBrainz.</li>
+      <li>Artist biographies and photographs: Wikipedia / Wikimedia Commons.</li>
+      <li>Ratings, reviews, diaries, lists, follower graphs and rankings: entirely FIELDER's own, written by members (and the seeded community).</li>
+    </ul>
+    <h3>Keeping the catalog fresh</h3>
+    <p class="small">New releases and missing entries are discovered by <code>scripts/catalog/fetch.js</code>, run on a schedule through GitHub Actions. Each run is resumable, deduplicates by source identifier, and the merge into SQLite (<code>scripts/import.js</code>) is idempotent.</p>
+  </div>
+  <div class="stat-grid" style="margin-top:20px">
+    <div class="stat-box"><div class="num"><%= h.numberFmt(siteStats.artists) %></div><div class="lbl">Artists</div></div>
+    <div class="stat-box"><div class="num"><%= h.numberFmt(siteStats.albums) %></div><div class="lbl">Albums</div></div>
+    <div class="stat-box"><div class="num"><%= h.numberFmt(siteStats.songs) %></div><div class="lbl">Songs</div></div>
+    <div class="stat-box"><div class="num"><%= h.numberFmt(siteStats.ratings) %></div><div class="lbl">Ratings</div></div>
+  </div>
+</div></div>
+<%- include('partials/footer') %>

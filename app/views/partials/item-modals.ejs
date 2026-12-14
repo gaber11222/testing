@@ -1,0 +1,60 @@
+<div class="modal-backdrop" id="log-modal" style="display:none">
+  <div class="modal">
+    <button class="close" data-close-modal>×</button>
+    <h3>Log <%= itemType %></h3>
+    <form data-diary-form>
+      <input type="hidden" name="item_type" value="<%= itemType %>">
+      <input type="hidden" name="item_id" value="<%= item.id %>">
+      <div class="diary-form-row" style="margin-bottom:10px">
+        <div><label>Listened on</label><input type="date" name="listened_on" value="<%= new Date().toISOString().slice(0,10) %>" required></div>
+        <div><label>Rating</label><select name="rating"><option value="">No rating</option>
+          <% [5,4.5,4,3.5,3,2.5,2,1.5,1,0.5].forEach(function (v) { %><option value="<%= v %>"><%= v %> stars</option><% }); %>
+        </select></div>
+        <div><label>Relisten</label><select name="relisten"><option value="">No</option><option value="1">Yes</option></select></div>
+      </div>
+      <div class="field"><label>Note (optional)</label><input type="text" name="note" placeholder="Where were you? What was it like?"></div>
+      <label class="checkbox" style="margin-bottom:14px"><input type="checkbox" name="is_private" value="1"> Private entry</label>
+      <div class="flex" style="justify-content:flex-end"><button class="btn btn-green" type="submit">Save entry</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="review-modal" style="display:none">
+  <div class="modal">
+    <button class="close" data-close-modal>×</button>
+    <h3><%= myReview ? 'Edit your review' : 'Review this ' + itemType %></h3>
+    <form method="post" action="/<%= item.slug %>/review">
+      <div class="flex wrap" style="margin-bottom:12px">
+        <%- h.ratingWidget(itemType, item.id, (typeof myRatingValue !== 'undefined' ? myRatingValue : null)) %>
+        <label class="checkbox"><input type="checkbox" name="contains_spoilers" value="1"> Contains spoilers</label>
+        <label class="checkbox"><input type="checkbox" name="is_private" value="1" <%= myReview && myReview.is_private ? 'checked' : '' %>> Private</label>
+      </div>
+      <textarea name="body" rows="6" required placeholder="What did you think?"><%= myReview ? myReview.body : '' %></textarea>
+      <div class="flex" style="justify-content:flex-end;margin-top:12px">
+        <button class="btn btn-green" type="submit"><%= myReview ? 'Update review' : 'Publish review' %></button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="list-modal" style="display:none">
+  <div class="modal">
+    <button class="close" data-close-modal>×</button>
+    <h3>Add to a list</h3>
+    <% if (!lists || !lists.length) { %>
+      <p class="small muted">You don't have any lists yet.</p>
+      <a class="btn btn-green" href="/lists/new">Create a list</a>
+    <% } else { %>
+      <div class="field">
+        <label>Choose a list</label>
+        <select id="list-select">
+          <% lists.forEach(function (l) { %><option value="<%= l.id %>"><%= l.title %><%= l.is_private ? ' (private)' : '' %></option><% }); %>
+        </select>
+      </div>
+      <div class="flex" style="justify-content:space-between">
+        <a class="btn btn-outline btn-sm" href="/lists/new">New list</a>
+        <button class="btn btn-green" data-add-to-list data-type="<%= itemType %>" data-id="<%= item.id %>">Add</button>
+      </div>
+    <% } %>
+  </div>
+</div>

@@ -1,0 +1,18 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <div class="between">
+      <div>
+        <h1 class="page-title">Lists</h1>
+        <p class="page-sub"><%= h.numberFmt(total) %> public lists of music on every topic</p>
+      </div>
+      <% if (user) { %><a class="btn btn-green" href="/lists/new">Start a list</a><% } %>
+    </div>
+    <% if (!rows.length) { %><div class="empty"><strong>No lists yet</strong></div><% } %>
+    <div class="grid cols-3" style="gap:20px">
+      <% rows.forEach(function (l) { %><%- include('partials/list-card', { l: l }) %><% }); %>
+    </div>
+    <%- include('partials/pagination', { page: page, perPage: per, total: total, base: '/lists?' }) %>
+  </div>
+</div>
+<%- include('partials/footer') %>

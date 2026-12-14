@@ -1,0 +1,26 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <h1 class="page-title">Recommended for you</h1>
+    <p class="page-sub">Based on the genres and artists you rate highly<% if (topGenres.length) { %> · <span class="muted"><%= topGenres.join(' · ') %></span><% } %></p>
+    <div class="section-head"><h2>Albums you haven't rated</h2><a href="/albums/">Browse all</a></div>
+    <div class="grid cols-6">
+      <% albums.forEach(function (a) { %>
+        <div class="card">
+          <a class="poster" href="/album/<%= a.slug %>/"><img loading="lazy" src="<%= a.cover || '/static/img/empty.svg' %>" alt="<%= a.title %>"></a>
+          <div class="card-meta"><span class="card-title"><a href="/album/<%= a.slug %>/"><%= a.title %></a></span><div class="card-sub"><%= a.artist_name %><%= a.year ? ' · ' + a.year : '' %></div></div>
+        </div>
+      <% }); %>
+    </div>
+    <div class="section-head" style="margin-top:30px"><h2>Artists to explore</h2><a href="/artists/">All artists</a></div>
+    <div class="grid cols-6">
+      <% artists.forEach(function (a) { %>
+        <div class="card center">
+          <a class="poster round" href="/artist/<%= a.slug %>/"><img loading="lazy" src="<%= a.picture || a.wiki_image || '/static/img/empty-artist.svg' %>" alt="<%= a.name %>"></a>
+          <div class="card-meta"><span class="card-title"><a href="/artist/<%= a.slug %>/"><%= a.name %></a></span><div class="card-sub"><%= a.area || '' %></div></div>
+        </div>
+      <% }); %>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

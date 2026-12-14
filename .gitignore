@@ -1,0 +1,15 @@
+node_modules/
+.gitignore.bak
+*.log
+app/node_modules/
+app/public/files/
+.DS_Store
+data/images/tmp/
+data/fielder.db-shm
+data/fielder.db-wal
+
+.preview/
+node_modules/
+data/seed-log.txt
+data/import-log.txt
+data/import-report.txt

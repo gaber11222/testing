@@ -1,0 +1,32 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <h1 class="page-title"><%= typeof heading !== 'undefined' ? heading : 'Albums' %></h1>
+    <p class="page-sub"><%= h.numberFmt(total) %> albums in the FIELDER catalog<%= (typeof letter !== 'undefined' && letter) ? ' starting with ' + letter : '' %></p>
+    <div class="sort-bar">
+      <span class="label">Sort</span>
+      <a href="/albums?sort=popular" class="<%= sort === 'popular' ? 'active' : '' %>">Most popular</a>
+      <a href="/albums?sort=rating" class="<%= sort === 'rating' ? 'active' : '' %>">Highest rated</a>
+      <a href="/albums?sort=recent" class="<%= sort === 'recent' ? 'active' : '' %>">Newest</a>
+      <a href="/albums?sort=title" class="<%= sort === 'title' ? 'active' : '' %>">Title</a>
+      <a href="/albums?sort=year" class="<%= sort === 'year' ? 'active' : '' %>">Release year</a>
+    </div>
+    <div class="grid cols-6">
+      <% rows.forEach(function (a) { %>
+        <div class="card">
+          <a class="poster" href="/album/<%= a.slug %>/">
+            <img loading="lazy" src="<%= a.cover || '/static/img/empty.svg' %>" alt="<%= a.title %>">
+            <% if (a.album_type === 'single') { %><span class="poster-badge">Single</span><% } else if (a.album_type === 'ep') { %><span class="poster-badge">EP</span><% } %>
+          </a>
+          <div class="card-meta">
+            <span class="card-title"><a href="/album/<%= a.slug %>/"><%= a.title %></a></span>
+            <div class="card-sub"><a href="/artist/<%= a.artist_slug %>/"><%= a.artist_name %></a><%= a.year ? ' · ' + a.year : '' %></div>
+            <div class="card-stars"><%- h.stars(a.avg_rating, {size:'sm'}) %></div>
+          </div>
+        </div>
+      <% }); %>
+    </div>
+    <%- include('partials/pagination', { page: page, perPage: per, total: total, base: '/albums?sort=' + sort + '&' }) %>
+  </div>
+</div>
+<%- include('partials/footer') %>

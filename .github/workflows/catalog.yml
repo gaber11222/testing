@@ -1,0 +1,73 @@
+name: Build music catalog
+"on":
+  push:
+    paths:
+      - 'data/trigger-catalog.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+jobs:
+  artists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: node scripts/catalog/fetch.js artists
+        env: { MAX_ARTISTS: '520' }
+      - name: Commit
+        run: |
+          git config user.name "FIELDER Catalog"
+          git config user.email "catalog@fielder.local"
+          git add -A data/catalog
+          git commit -m "data: artists [skip ci]" || echo none
+          for i in 1 2 3; do git pull --rebase -q origin "${{ github.ref_name }}" && git push -q && break || sleep 5; done
+
+  albums:
+    needs: artists
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: node scripts/catalog/fetch.js albums
+        env: { MAX_ALBUMS_PER_ARTIST: '16' }
+      - name: Commit
+        run: |
+          git config user.name "FIELDER Catalog"
+          git config user.email "catalog@fielder.local"
+          git add -A data/catalog
+          git commit -m "data: albums+tracks [skip ci]" || echo none
+          for i in 1 2 3; do git pull --rebase -q origin "${{ github.ref_name }}" && git push -q && break || sleep 5; done
+
+  enrich:
+    needs: albums
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: node scripts/catalog/fetch.js enrich
+        env: { ENRICH_LIMIT: '900' }
+      - name: Queue database rebuild
+        run: |
+          date -u > data/trigger-build.txt
+      - name: Commit
+        run: |
+          git config user.name "FIELDER Catalog"
+          git config user.email "catalog@fielder.local"
+          git add -A data/catalog data/trigger-build.txt
+          git commit -m "data: mb+wiki enrichment [skip ci]" || echo none
+          for i in 1 2 3; do git pull --rebase -q origin "${{ github.ref_name }}" && git push -q && break || sleep 5; done

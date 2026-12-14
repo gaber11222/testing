@@ -1,0 +1,31 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-narrow" style="max-width:440px">
+    <h1 class="page-title" style="text-align:center">Join FIELDER</h1>
+    <p class="page-sub" style="text-align:center">Track the songs, albums and artists you listen to. Rate and review them. Follow your friends.</p>
+    <% if (error) { %><div class="form-error"><%= error %></div><% } %>
+    <form method="post" action="/join" class="panel" autocomplete="off">
+      <div class="field">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" value="<%= values.username || '' %>" required maxlength="20" autofocus>
+        <div class="form-hint">3–20 letters, numbers or underscores. Your profile lives at /username/.</div>
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" value="<%= values.email || '' %>" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required minlength="8">
+        <div class="form-hint">At least 8 characters.</div>
+      </div>
+      <div class="field">
+        <label for="password2">Confirm password</label>
+        <input type="password" id="password2" name="password2" required minlength="8">
+      </div>
+      <button class="btn btn-green btn-full btn-lg" type="submit">Create account</button>
+      <p class="small muted center" style="margin:14px 0 0">Already a member? <a href="/signin">Sign in</a></p>
+    </form>
+  </div>
+</div>
+<%- include('partials/footer') %>

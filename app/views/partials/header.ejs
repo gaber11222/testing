@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= title %> • FIELDER</title>
+<meta name="description" content="FIELDER — track songs, albums and artists you listen to. Rate, review, and share your music taste with friends.">
+<link rel="stylesheet" href="/static/css/fielder.css">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="<%= title %> • FIELDER">
+<meta property="og:type" content="website">
+</head>
+<body class="<%= typeof bodyClass !== 'undefined' ? bodyClass : '' %>">
+  <!-- FIELDER note mark: single eighth note, drawn once and reused by the three logo notes -->
+  <svg class="logo-sprite" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;overflow:hidden">
+    <symbol id="fielder-note" viewBox="0 0 24 24">
+      <ellipse cx="8.2" cy="18.2" rx="5.4" ry="4.1" transform="rotate(-20 8.2 18.2)"/>
+      <path d="M12.2 17.4 L12.2 3.9 C12.2 3.1 12.7 2.6 13.5 2.6 C14.4 2.6 15.2 3 16.2 3.7 C18.6 5.4 20.2 8 20.6 10.8 C20.7 11.6 20.4 12.1 19.8 12.5 C19.2 12.9 18.6 12.9 18.2 12.4 C17.6 10.6 16.4 9.1 14.8 8.2 C14.2 7.9 13.9 8.1 13.9 8.7 L13.9 17.4 C13.9 18.1 13.5 18.5 12.9 18.5 C12.5 18.5 12.2 18.1 12.2 17.4 Z"/>
+    </symbol>
+  </svg>
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="logo" href="/" aria-label="FIELDER">
+      <span class="logo-mark" aria-hidden="true">
+        <svg class="note" viewBox="0 0 24 24" focusable="false"><use href="#fielder-note"/></svg>
+        <svg class="note two" viewBox="0 0 24 24" focusable="false"><use href="#fielder-note"/></svg>
+        <svg class="note three" viewBox="0 0 24 24" focusable="false"><use href="#fielder-note"/></svg>
+      </span>
+      <span class="logo-text">FIELDER</span>
+    </a>
+    <form class="nav-search" action="/search" method="get" role="search">
+      <input type="text" name="q" placeholder="Search for a song, album, artist or member…" value="<%= query.q || '' %>" autocomplete="off" aria-label="Search">
+      <button type="submit" aria-label="Search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4.2-4.2"></line></svg>
+      </button>
+    </form>
+    <nav class="nav-main">
+      <% if (user) { %>
+        <a href="/">Home</a>
+        <a href="/diary/<%= user.username %>/">Listening</a>
+        <a href="/lists/">Lists</a>
+        <a href="/reviews/">Reviews</a>
+        <a href="/popular/">Popular</a>
+        <div class="nav-drop" data-drop>
+          <button type="button" aria-haspopup="true">
+            <% if (user.avatar) { %><img class="nav-avatar" src="<%= user.avatar %>" alt=""><% } else { %><span class="nav-avatar" style="background:<%= h.colorFor(user.username) %>"><%= h.initials(user.display_name || user.username) %></span><% } %>
+          </button>
+          <div class="nav-drop-menu">
+            <a href="/member/<%= user.username %>/">Profile</a>
+            <a href="/diary/<%= user.username %>/">Listening diary</a>
+            <a href="/lists/">My lists</a>
+            <a href="/watchlist/<%= user.username %>/">Want to listen</a>
+            <a href="/settings">Settings</a>
+            <a href="/members/">Members</a>
+            <a href="/import">Import from Spotify</a>
+            <% if (user.is_admin) { %><div class="sep"></div><a href="/admin">Admin</a><% } %>
+            <div class="sep"></div>
+            <form action="/signout" method="post"><button class="btn-link" style="background:none;border:0;color:#9ab;padding:8px 16px;font-size:13px;cursor:pointer;font-family:inherit;width:100%;text-align:left">Sign out</button></form>
+          </div>
+        </div>
+      <% } else { %>
+        <a href="/">Home</a>
+        <a href="/songs/">Songs</a>
+        <a href="/albums/">Albums</a>
+        <a href="/artists/">Artists</a>
+        <a href="/lists/">Lists</a>
+        <a href="/signin">Sign in</a>
+        <a href="/join" class="btn btn-green btn-sm">Create account</a>
+      <% } %>
+    </nav>
+    <button class="nav-mobile-toggle" data-mobile-toggle aria-label="Menu">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+  </div>
+  <div class="mobile-menu" data-mobile-menu>
+    <a href="/songs/">Songs</a>
+    <a href="/albums/">Albums</a>
+    <a href="/artists/">Artists</a>
+    <a href="/lists/">Lists</a>
+    <a href="/reviews/">Reviews</a>
+    <a href="/members/">Members</a>
+    <a href="/popular/">Popular</a>
+    <% if (user) { %><a href="/member/<%= user.username %>/">My profile</a><a href="/diary/<%= user.username %>/">My diary</a><a href="/settings">Settings</a><% } else { %><a href="/signin">Sign in</a><a href="/join">Create account</a><% } %>
+  </div>
+</header>
+<div class="toast" data-toast></div>

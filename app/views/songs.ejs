@@ -1,0 +1,31 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <h1 class="page-title">Songs</h1>
+    <p class="page-sub"><%= h.numberFmt(total) %> songs in the FIELDER catalog</p>
+    <div class="sort-bar">
+      <span class="label">Sort</span>
+      <a href="/songs?sort=popular" class="<%= sort === 'popular' ? 'active' : '' %>">Most popular</a>
+      <a href="/songs?sort=rating" class="<%= sort === 'rating' ? 'active' : '' %>">Highest rated</a>
+      <a href="/songs?sort=recent" class="<%= sort === 'recent' ? 'active' : '' %>">Newest</a>
+      <a href="/songs?sort=title" class="<%= sort === 'title' ? 'active' : '' %>">Title</a>
+      <a href="/songs?sort=duration" class="<%= sort === 'duration' ? 'active' : '' %>">Shortest</a>
+    </div>
+    <div class="grid cols-6">
+      <% rows.forEach(function (s) { %>
+        <div class="card">
+          <a class="poster" href="/song/<%= s.slug %>/">
+            <img loading="lazy" src="<%= s.cover || '/static/img/empty.svg' %>" alt="<%= s.title %>">
+          </a>
+          <div class="card-meta">
+            <span class="card-title"><a href="/song/<%= s.slug %>/"><%= s.title %></a></span>
+            <div class="card-sub"><a href="/artist/<%= s.artist_slug %>/"><%= s.artist_name %></a><%= s.album_title ? ' · ' + s.album_title : '' %></div>
+            <div class="card-stars"><%- h.stars(s.avg_rating, {size:'sm'}) %> <span class="tiny muted"><%= s.duration ? h.durationText(s.duration) : '' %></span></div>
+          </div>
+        </div>
+      <% }); %>
+    </div>
+    <%- include('partials/pagination', { page: page, perPage: per, total: total, base: '/songs?sort=' + sort }) %>
+  </div>
+</div>
+<%- include('partials/footer') %>

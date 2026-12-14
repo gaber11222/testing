@@ -1,0 +1,64 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-narrow">
+    <h1 class="page-title">Settings</h1>
+    <p class="page-sub">Profile details, favorites and security</p>
+    <% if (error) { %><div class="form-error"><%= error %></div><% } %>
+    <% if (ok) { %><div class="flash">Your changes were saved.</div><% } %>
+    <form method="post" action="/settings" class="panel" style="margin-bottom:20px">
+      <h3>Profile</h3>
+      <div class="two-col">
+        <div class="field"><label>Display name</label><input type="text" name="display_name" value="<%= user.display_name || '' %>"></div>
+        <div class="field"><label>Pronouns</label><input type="text" name="pronoun" value="<%= user.pronoun || '' %>"></div>
+      </div>
+      <div class="field"><label>Email</label><input type="email" name="email" value="<%= user.email %>" required></div>
+      <div class="two-col">
+        <div class="field"><label>Location</label><input type="text" name="location" value="<%= user.location || '' %>"></div>
+        <div class="field"><label>Website</label><input type="url" name="website" value="<%= user.website || '' %>" placeholder="https://"></div>
+      </div>
+      <div class="field"><label>Bio</label><textarea name="bio" rows="4"><%= user.bio || '' %></textarea></div>
+      <label class="checkbox" style="margin-bottom:14px"><input type="checkbox" name="is_private" value="1" <%= user.is_private ? 'checked' : '' %>> Private profile (hide my activity from non-followers)</label>
+      <button class="btn btn-green" type="submit">Save profile</button>
+    </form>
+
+    <div class="panel" style="margin-bottom:20px">
+      <h3>Favorites</h3>
+      <p class="small muted">Your favorites appear on your profile.</p>
+      <div class="grid cols-3" style="gap:14px">
+        <div>
+          <% if (favArtist) { %><a class="poster" href="/artist/<%= favArtist.slug %>/"><img src="<%= favArtist.picture || '/static/img/empty-artist.svg' %>" alt=""></a><div class="fav-label"><%= favArtist.name %></div>
+          <% } else { %><div class="empty" style="padding:18px 8px"><span class="small">No favorite artist</span></div><% } %>
+          <a class="btn btn-outline btn-sm btn-full" style="margin-top:6px" href="/artists/">Pick artist</a>
+        </div>
+        <div>
+          <% if (favAlbum) { %><a class="poster" href="/album/<%= favAlbum.slug %>/"><img src="<%= favAlbum.cover || '/static/img/empty.svg' %>" alt=""></a><div class="fav-label"><%= favAlbum.title %></div>
+          <% } else { %><div class="empty" style="padding:18px 8px"><span class="small">No favorite album</span></div><% } %>
+          <a class="btn btn-outline btn-sm btn-full" style="margin-top:6px" href="/albums/">Pick album</a>
+        </div>
+        <div>
+          <% if (favSong) { %><a class="poster" href="/song/<%= favSong.slug %>/"><img src="/static/img/empty.svg" alt=""></a><div class="fav-label"><%= favSong.title %></div>
+          <% } else { %><div class="empty" style="padding:18px 8px"><span class="small">No favorite song</span></div><% } %>
+          <a class="btn btn-outline btn-sm btn-full" style="margin-top:6px" href="/songs/">Pick song</a>
+        </div>
+      </div>
+      <p class="small muted" style="margin-top:10px">Tip: use the ♥ button on any artist, album or song page — or set favorites from <a href="/api/docs">the API</a>.</p>
+    </div>
+
+    <form method="post" action="/settings/password" class="panel" style="margin-bottom:20px">
+      <h3>Password</h3>
+      <div class="field"><label>Current password</label><input type="password" name="current" required></div>
+      <div class="two-col">
+        <div class="field"><label>New password</label><input type="password" name="password" minlength="8" required></div>
+        <div class="field"><label>Confirm new password</label><input type="password" name="password2" minlength="8" required></div>
+      </div>
+      <button class="btn" type="submit">Change password</button>
+    </form>
+
+    <form method="post" action="/settings/avatar" class="panel">
+      <h3>Avatar</h3>
+      <div class="field"><label>Avatar URL</label><input type="text" name="avatar" value="<%= user.avatar || '' %>" placeholder="https://… or /img/avatars/3.jpg"></div>
+      <button class="btn" type="submit">Save avatar</button>
+    </form>
+  </div>
+</div>
+<%- include('partials/footer') %>

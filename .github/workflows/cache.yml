@@ -1,0 +1,39 @@
+name: Cache artwork
+"on":
+  push:
+    paths:
+      - 'data/trigger-cache.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cache
+  cancel-in-progress: false
+
+jobs:
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install app dependencies
+        run: |
+          if [ -f app/package-lock.json ]; then npm ci --prefix app; else npm install --prefix app; fi
+      - name: Cache album covers
+        run: node scripts/cache-images.js albums
+      - name: Cache artist images
+        run: node scripts/cache-images.js artists
+      - name: Report
+        run: du -sh data/images data/fielder.db || true
+      - name: Commit artwork
+        run: |
+          git config user.name "FIELDER Catalog"
+          git config user.email "catalog@fielder.local"
+          git add -A data
+          git commit -m "data: cached artwork [skip ci]" || echo none
+          for i in 1 2 3; do git pull --rebase -q origin "${{ github.ref_name }}" && git push -q && break || sleep 5; done

@@ -1,0 +1,137 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container-wide">
+    <div class="cols">
+      <div>
+        <% if (followingActivity.length) { %>
+        <div class="section-head"><h2>From people you follow</h2><a href="/activity/">All activity</a></div>
+        <div class="panel" style="padding:4px 18px 6px">
+          <% followingActivity.forEach(function (a) { %>
+            <div class="activity-row">
+              <a href="/member/<%= a.username %>/"><img class="avatar sm" src="<%= a.avatar || '/static/img/avatar-default.svg' %>" alt=""></a>
+              <div class="activity-body">
+                <div class="activity-text">
+                  <a href="/member/<%= a.username %>/"><%= a.display_name || a.username %></a>
+                  <span class="verb"><%= a.verb %></span>
+                  <a href="/<%= a.item_type %>/<%= a.item_slug %>/"><%= a.item_title %></a>
+                  <span class="activity-time"><%= h.timeAgo(a.created_at) %></span>
+                </div>
+                <% if (a.rating) { %><div class="card-stars"><%- h.stars(a.rating, {size:'sm'}) %></div><% } %>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+        <% } else { %>
+        <div class="panel" style="display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+          <div><h3 style="margin:0 0 4px">Your FIELDER home</h3><p class="small muted" style="margin:0">Follow other members to see what they're listening to, rating and reviewing here.</p></div>
+          <a class="btn btn-green" href="/members/">Find members</a>
+        </div>
+        <% } %>
+
+        <% if (popularReviews.length) { %>
+        <div style="margin-top:34px">
+          <div class="section-head"><h2>Popular reviews this week</h2><a href="/reviews/popular/this/week/">More</a></div>
+          <% popularReviews.forEach(function (r) { %><%- include('partials/review-card', { r: r }) %><% }); %>
+        </div>
+        <% } %>
+
+        <% if (recentDiary.length) { %>
+        <div style="margin-top:34px">
+          <div class="section-head"><h2>Recent listening</h2><a href="/diary/">All diaries</a></div>
+          <div class="panel">
+            <% recentDiary.forEach(function (d) { %>
+              <div class="activity-row">
+                <a href="/member/<%= d.username %>/"><img class="avatar sm" src="<%= d.avatar || '/static/img/avatar-default.svg' %>" alt=""></a>
+                <div class="activity-body">
+                  <div class="activity-text">
+                    <a href="/member/<%= d.username %>/"><%= d.display_name || d.username %></a>
+                    <span class="verb">listened to</span>
+                    <a href="/<%= d.item_type %>/<%= d.item_slug %>/"><%= d.item_title %></a>
+                    <span class="activity-time"><%= h.dateLong(d.listened_on) %></span>
+                  </div>
+                  <% if (d.rating) { %><div class="card-stars"><%- h.stars(d.rating, {size:'sm'}) %></div><% } %>
+                </div>
+              </div>
+            <% }); %>
+          </div>
+        </div>
+        <% } %>
+
+        <div style="margin-top:34px">
+          <div class="section-head"><h2>Popular this week</h2><a href="/popular/">More</a></div>
+          <div class="grid cols-4" style="gap:18px">
+            <% popularItems.forEach(function (p) { %>
+              <div class="card">
+                <a class="poster" href="/<%= p.item_type %>/<%= p.slug %>/">
+                  <img loading="lazy" src="<%= p.image || '/static/img/empty.svg' %>" alt="<%= p.title %>">
+                  <span class="poster-badge"><%= p.item_type === 'song' ? 'Song' : p.item_type === 'album' ? 'Album' : 'Artist' %></span>
+                </a>
+                <div class="card-meta">
+                  <span class="card-title"><a href="/<%= p.item_type %>/<%= p.slug %>/"><%= p.title %></a></span>
+                  <div class="card-sub"><%= p.artist_name || '' %></div>
+                  <div class="card-stars"><%- h.stars(p.avg_rating, {size:'sm'}) %> <span class="tiny muted"><%= p.rating_count %></span></div>
+                </div>
+              </div>
+            <% }); %>
+          </div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Your stats</div>
+          <div class="stat-grid" style="grid-template-columns:1fr 1fr">
+            <div class="stat-box"><div class="num"><%= myStats.rated %></div><div class="lbl">Ratings</div></div>
+            <div class="stat-box"><div class="num"><%= myStats.diary %></div><div class="lbl">Listens</div></div>
+            <div class="stat-box"><div class="num"><%= myStats.reviews %></div><div class="lbl">Reviews</div></div>
+            <div class="stat-box"><div class="num"><%= myStats.lists %></div><div class="lbl">Lists</div></div>
+          </div>
+          <a class="btn btn-outline btn-full btn-sm" style="margin-top:10px" href="/member/<%= user.username %>/">View profile</a>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-title">Start a review</div>
+          <p class="small muted">Rate something you've been listening to.</p>
+          <form action="/search" method="get" class="field">
+            <input type="text" name="q" placeholder="Search songs, albums, artists…">
+          </form>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-title">New releases</div>
+          <% newReleases.forEach(function (a) { %>
+            <div class="member-row" style="gap:10px">
+              <a class="poster" style="width:40px;flex:0 0 auto" href="/album/<%= a.slug %>/"><img src="<%= a.cover || '/static/img/empty.svg' %>" alt=""></a>
+              <div style="min-width:0">
+                <a class="member-name" href="/album/<%= a.slug %>/"><%= a.title %></a>
+                <div class="member-sub"><%= a.artist_name %> · <%= a.year || '' %></div>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-title">Popular lists</div>
+          <% popularLists.forEach(function (l) { %>
+            <div style="margin-bottom:12px">
+              <a class="member-name" href="/<%= l.username %>/list/<%= l.slug %>/"><%= l.title %></a>
+              <div class="member-sub"><%= l.item_count %> items · by <%= l.display_name || l.username %></div>
+            </div>
+          <% }); %>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-title">Members to follow</div>
+          <% suggestedMembers.forEach(function (m) { %>
+            <div class="member-row">
+              <img class="avatar sm" src="<%= m.avatar || '/static/img/avatar-default.svg' %>" alt="">
+              <div style="flex:1;min-width:0"><a class="member-name" href="/member/<%= m.username %>/"><%= m.display_name || m.username %></a><div class="member-sub"><%= m.rated %> ratings</div></div>
+              <button class="btn btn-sm" data-follow="<%= m.id %>">Follow</button>
+            </div>
+          <% }); %>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

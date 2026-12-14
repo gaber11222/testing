@@ -1,0 +1,63 @@
+name: Assemble FIELDER database
+"on":
+  push:
+    paths:
+      - 'data/trigger-build.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Install app dependencies
+        run: |
+          if [ -f app/package-lock.json ]; then npm ci --prefix app; else npm install --prefix app; fi
+      - name: Reset database
+        run: rm -f data/fielder.db data/fielder.db-shm data/fielder.db-wal
+      - name: Import catalog into SQLite
+        run: node scripts/ci-import.js
+      - name: Seed community
+        run: node scripts/seed-community.js --force
+      - name: Cache artist photos and member avatars
+        run: |
+          node scripts/cache-images.js artists
+          node scripts/cache-images.js avatars
+      - name: Cache album covers
+        run: node scripts/cache-images.js albums
+      - name: Downscale artwork for the repository
+        run: |
+          if command -v mogrify >/dev/null; then
+            mogrify -resize 220x220^ -gravity center -extent 220x220 -strip -quality 72 data/images/albums/*.jpg data/images/artists/*.jpg data/images/avatars/*.jpg 2>/dev/null || true
+          fi
+          du -sh data/images
+      - name: Finalise database file
+        run: node scripts/ci-finalize-db.js
+      - name: Capture failure log
+        if: failure()
+        run: |
+          git config user.name "FIELDER Catalog"
+          git config user.email "catalog@fielder.local"
+          { echo "workflow failure at $(date -u)"; echo "ref: $GITHUB_SHA"; } > data/last-failure.txt
+          git add -A data
+          git commit -m "ci: failure marker [skip ci]" || true
+          git push || true
+      - name: Commit database + artwork
+        run: |
+          git config user.name "FIELDER Catalog"
+          git config user.email "catalog@fielder.local"
+          rm -f data/fielder.db-shm data/fielder.db-wal data/import-log.txt data/import-report.txt data/seed-log.txt
+          git add -A data
+          git commit -m "data: assembled catalog db + artwork [skip ci]" || echo none
+          for i in 1 2 3; do git pull --rebase -q origin "${{ github.ref_name }}" && git push -q && break || sleep 5; done
