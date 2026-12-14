@@ -461,8 +461,10 @@ async function phaseAlbums() {
       if (best) dzId = best.id;
     }
     let wroteForArtist = 0;
+    let hadUntriedReleases = false;
     if (dzId) {
       const list = await P.dz.artistAlbums(dzId, 100);
+      hadUntriedReleases = ((list && list.data) || []).some((a) => a.title && !base.albumIds.has(String(a.id)) && !existingAlbums.ids.has('d:' + a.id));
       const seenTitles = new Set();
       const picks = ((list && list.data) || [])
         .filter((a) => a.title)
@@ -478,7 +480,10 @@ async function phaseAlbums() {
         if (base.albumIds.has(String(item.id)) || existingAlbums.ids.has('d:' + item.id)) continue;
         const album = await P.dz.album(item.id);
         if (!album || !album.tracks) continue;
-        if (album.artist && album.artist.name && !sameArtistName(album.artist.name, artist.name)) continue;
+        /* the release must belong to the Deezer artist we fetched it for:
+           id comparison is exact and survives alternate-script names
+           (e.g. "Kadim Al Sahir" releases listed as "كاظم الساهر") */
+        if (album.artist && album.artist.id != null && Number(album.artist.id) !== Number(dzId)) continue;
         const year = album.release_date ? Number(String(album.release_date).slice(0, 4)) : null;
         if (year && (year < EARLIEST_YEAR || year > LATEST_YEAR)) continue;
         const tracks = (album.tracks.data || []).map((t) => {
@@ -517,10 +522,22 @@ async function phaseAlbums() {
         albumCount++; wroteForArtist++; songsThisRun += tracks.length;
       }
     }
-    /* MusicBrainz-only artists: release groups carry no tracklists, and an
-       album with no tracks is not useful in the catalog — such artists still
-       exist as browsable artist pages, and their albums arrive once Deezer or
-       another provider has a release with tracks. */
+    /* An artist is only marked done when their catalog was actually handled:
+       releases were written, or Deezer has no untried releases for them, or no
+       Deezer match exists at all (MusicBrainz-only artists: release groups
+       carry no tracklists, so their albums arrive once another provider has a
+       release with tracks).  A run that stopped on the budget cap leaves the
+       artist pending so the next run picks them up. */
+    const budgetHit = albumCount >= albumBudget || songsThisRun >= songBudget;
+    if (!wroteForArtist && budgetHit) {
+      /* stopped before this artist's releases were written: keep them pending */
+      artistCount--;
+      break;
+    }
+    if (!wroteForArtist && dzId && hadUntriedReleases) {
+      artistCount--;
+      continue;
+    }
 
     done.add(ak);
     doneCount++;
