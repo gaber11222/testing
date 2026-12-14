@@ -20,6 +20,9 @@
  * Nothing is deleted unless every reference can be preserved.  The whole repair
  * runs in one transaction; any error rolls back completely.
  */
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
 const { db } = require('../app/lib/db');
 const dedup = require('../app/lib/dedup');
 const { fold } = require('../app/lib/normalize');
@@ -360,15 +363,57 @@ function findEmptyAlbums() {
       AND a.id NOT IN (SELECT item_id FROM list_items WHERE item_type='album')`).all();
 }
 
+/* Biographies pulled from Wikipedia can describe a disambiguation page
+ * ("Topics referred to by the same term", "may refer to") or a completely
+ * unrelated concept (Slipknot -> "Type of knot", Oasis -> desert feature,
+ * Sabah -> Malaysian state).  Only keep descriptions that are about a music
+ * artist. */
+const DISAMBIG_RE = /topics referred to by the same term|may refer to|disambiguation|name list|surname list|given name|family name|set index|list of people/i;
+const MUSIC_RE = /singer|musician|band\b|composer|rapper|songwriter|record producer|d\.?j\b|orchestra|ensemble|choir|vocalist|guitarist|pianist|violinist|drummer|oud|violin|qanun|musical artist|music group|duo|trio|quartet|recording artist|pop |rock |jazz |hip hop|classical|folk|album|مغن|موسيق|ملحن|عازف|فرقة|مطرب|مطربة|ألبوم/i;
+
+function isJunkBio(row) {
+  const d = String(row.description || '');
+  const b = String(row.bio || '');
+  if (!d && !b) return false;
+  if (DISAMBIG_RE.test(d) || DISAMBIG_RE.test(b.slice(0, 400))) return true;
+  if (!MUSIC_RE.test(d) && !MUSIC_RE.test(b.slice(0, 600))) return true;
+  return false;
+}
+
+/* Expansion enrich records that resolved to a disambiguation page or an
+ * unrelated concept carry a MusicBrainz id that is NOT a music artist (Warda →
+ * Wikipedia disambiguation, Sabah → a Malaysian state, Sherin → a name list).
+ * Such MBIDs must never be attached to a catalog artist. */
+function badEnrichMbids() {
+  const out = new Set();
+  const dir = path.join(__dirname, '..', 'data', 'catalog', 'expansion');
+  if (!fs.existsSync(dir)) return out;
+  for (const f of fs.readdirSync(dir).filter((x) => /^enrich-.*\.jsonl(\.gz)?$/.test(x))) {
+    const txt = f.endsWith('.gz')
+      ? zlib.gunzipSync(fs.readFileSync(path.join(dir, f))).toString('utf8')
+      : fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const line of txt.split('\n')) {
+      if (!line.trim()) continue;
+      let r; try { r = JSON.parse(line); } catch (e) { continue; }
+      if (!r || !r.mbid) continue;
+      if (isJunkBio({ description: r.description, bio: r.bio })) out.add(String(r.mbid));
+    }
+  }
+  return out;
+}
+
 /* ---------- main ---------- */
 function repair({ apply = APPLY, log = console.log } = {}) {
   const artistGroups = findArtistDuplicates();
   const songGroups = findSongDuplicates();
   const albumGroups = findAlbumDuplicates();
   const emptyAlbums = findEmptyAlbums();
-  const report = { artistGroups: artistGroups.length, artistRows: artistGroups.reduce((n, g) => n + g.length - 1, 0), songGroups: songGroups.length, songRows: songGroups.reduce((n, g) => n + g.length - 1, 0), albumGroups: albumGroups.length, albumRows: albumGroups.reduce((n, g) => n + g.length - 1, 0), emptyAlbums: emptyAlbums.length, applied: false, movedRefs: {}, droppedSongs: 0, droppedAlbums: 0, droppedArtists: 0, droppedEmptyAlbums: 0, movedTracks: 0 };
+  const junkBios = db.prepare('SELECT id, name, description, bio FROM artists').all().filter(isJunkBio);
+  const badMb = badEnrichMbids();
+  const wrongMbid = db.prepare('SELECT id, name, mbid FROM artists WHERE mbid IS NOT NULL').all().filter((a) => badMb.has(String(a.mbid)));
+  const report = { artistGroups: artistGroups.length, artistRows: artistGroups.reduce((n, g) => n + g.length - 1, 0), songGroups: songGroups.length, songRows: songGroups.reduce((n, g) => n + g.length - 1, 0), albumGroups: albumGroups.length, albumRows: albumGroups.reduce((n, g) => n + g.length - 1, 0), emptyAlbums: emptyAlbums.length, applied: false, movedRefs: {}, droppedSongs: 0, droppedAlbums: 0, droppedArtists: 0, droppedEmptyAlbums: 0, movedTracks: 0, clearedBios: 0, clearedWrongMbids: 0, wrongMbids: wrongMbid.length };
 
-  log(`found ${report.artistGroups} duplicate artist groups (${report.artistRows} rows to merge), ${report.songGroups} duplicate song groups (${report.songRows} rows), ${report.albumGroups} duplicate album groups (${report.albumRows} rows), ${report.emptyAlbums} empty albums`);
+  log(`found ${report.artistGroups} duplicate artist groups (${report.artistRows} rows to merge), ${report.songGroups} duplicate song groups (${report.songRows} rows), ${report.albumGroups} duplicate album groups (${report.albumRows} rows), ${report.emptyAlbums} empty albums, ${junkBios.length} junk bios, ${wrongMbid.length} wrong mbids`);
   for (const g of artistGroups) log('  artist dup:', g.map((a) => `${a.id} "${a.name}"`).join('  |  '));
   for (const g of albumGroups) log('  album dup:', g.map((a) => `${a.id} "${a.title}"`).join('  |  '));
   if (!apply) {
@@ -376,6 +421,17 @@ function repair({ apply = APPLY, log = console.log } = {}) {
     return report;
   }
   const tx = db.transaction(() => {
+    /* clean bad metadata FIRST so a merge never copies a disambiguation MBID
+       or an unrelated Wikipedia summary onto the surviving artist */
+    for (const a of wrongMbid) {
+      db.prepare('UPDATE artists SET mbid=NULL WHERE id=?').run(a.id);
+      db.prepare("DELETE FROM external_ids WHERE entity_type='artist' AND source='musicbrainz' AND external_id=?").run(String(a.mbid));
+      report.clearedWrongMbids++;
+    }
+    for (const a of junkBios) {
+      db.prepare('UPDATE artists SET bio=NULL, description=NULL, wikipedia=NULL, wiki_image=NULL WHERE id=?').run(a.id);
+      report.clearedBios++;
+    }
     for (const g of artistGroups) {
       const r = mergeArtistDuplicates(g);
       report.droppedArtists += r.dropped;
@@ -427,4 +483,4 @@ if (require.main === module) {
     process.exit(1);
   }
 }
-module.exports = { repair, findSongDuplicates, findAlbumDuplicates, findArtistDuplicates, findEmptyAlbums };
+module.exports = { repair, findSongDuplicates, findAlbumDuplicates, findArtistDuplicates, findEmptyAlbums, isJunkBio };

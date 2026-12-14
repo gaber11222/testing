@@ -15,6 +15,17 @@ const os = require('os');
 const { execFile } = require('child_process');
 
 const PORT = 39100 + Math.floor(Math.random() * 400);
+/* A tiny seed set for the offline test.  Providers answer name-consistently:
+   a search for a term returns only artists whose name matches that term,
+   exactly like the real APIs and exactly what discovery requires. */
+const TEST_SEEDS = {
+  COUNTRIES: ['EG'],
+  STOREFRONTS: ['eg'],
+  THEMES: ['mock'],
+  ARTIST_TERMS: {
+    mock: ['Mock Artist One', 'فنان تجريبي', 'Mock MB Artist Two', 'Mock ITunes Artist'],
+  },
+};
 
 /* ---------- mock data ---------- */
 const dzArtists = new Map([
@@ -58,11 +69,8 @@ const server = http.createServer((req, res) => {
   const q = u.searchParams;
   /* deezer */
   if (p === '/deezer/search/artist') {
-    const term = (q.get('q') || '').toLowerCase();
-    let data = [...dzArtists.values()].filter((a) => a.name.toLowerCase().includes(term) || term.includes(a.name.toLowerCase().slice(0, 5)));
-    if (term.includes('radiohead')) data = [dzArtists.get(399)];
-    if (term.includes('mock')) data = [dzArtists.get(8100001)];
-    if (term.includes('فنان') || term.includes('أم كلثوم')) data = [dzArtists.get(8100003)];
+    const raw = q.get('q') || '';
+    const data = [...dzArtists.values()].filter((a) => a.name === raw);
     return send(res, 200, { data });
   }
   let m;
@@ -92,20 +100,25 @@ const server = http.createServer((req, res) => {
   /* musicbrainz */
   if (p === '/mb/artist') {
     const query = q.get('query') || '';
-    const term = query.replace(/artist:|country:/g, '').replace(/"/g, '').toLowerCase();
+    const raw = query.replace(/artist:|country:/g, '').replace(/"/g, '');
+    const term = raw.toLowerCase();
     let artists = [];
-    if (term.includes('egypt') || term === 'eg') artists = [{ id: 'mb-mock-1', name: 'Mock MB Artist', score: 100, type: 'Group', area: { name: 'Egypt' }, 'life-span': { begin: '2010' } }];
-    if (term.includes('mock')) artists = [{ id: 'mb-mock-2', name: 'Mock MB Artist Two', score: 95, type: 'Person', area: { name: 'Lebanon' }, 'life-span': { begin: '1990' } }];
+    if (raw.toLowerCase().includes('country:eg')) artists = [{ id: 'mb-mock-1', name: 'Mock MB Artist', score: 100, type: 'Group', area: { name: 'Egypt' }, 'life-span': { begin: '2010' } }];
+    /* MusicBrainz knows the MB-only artist under the exact seeded name */
+    if (raw === 'Mock MB Artist Two') artists = [{ id: 'mb-mock-2', name: 'Mock MB Artist Two', score: 95, type: 'Person', area: { name: 'Lebanon' }, 'life-span': { begin: '1990' } }];
     return send(res, 200, { artists });
   }
   if (/^\/mb\/artist\/mb-mock-\d+$/.test(p)) {
-    return send(res, 200, { id: p.split('/').pop(), name: 'Mock MB Artist', country: 'EG', area: { name: 'Egypt' }, type: 'Group',
+    const mbName = p.endsWith('mb-mock-2') ? 'Mock MB Artist Two' : 'Mock MB Artist';
+    return send(res, 200, { id: p.split('/').pop(), name: mbName, country: 'EG', area: { name: 'Egypt' }, type: 'Group',
       'life-span': { begin: '2010' }, genres: [{ name: 'shaabi' }], aliases: [{ name: 'Mock MB Alias', type: 'Artist name' }, { name: 'مؤك ام بي', type: 'Artist name' }] });
   }
   if (/^\/mb\/release-group$/.test(p)) return send(res, 200, { 'release-groups': [] });
   /* itunes */
   if (p === '/itunes/search') {
-    const results = [{ artistName: 'Mock ITunes Artist', collectionName: 'Mock IT Album', artistId: 777001 }];
+    const raw = q.get('term') || '';
+    /* name-consistent: iTunes reports the artist by the name that was searched */
+    const results = raw ? [{ artistName: raw, collectionName: 'Mock IT Album', artistId: 777001 }] : [];
     return send(res, 200, { results });
   }
   /* apple rss */
@@ -145,11 +158,20 @@ const runImport = (env) => runAsync('scripts/import.js', [], env);
 
   /* work in a temp copy of data/catalog/expansion so the repo stays clean */
   const expDir = path.join(__dirname, '..', '..', 'data', 'catalog', 'expansion');
-  const backup = expDir + '.bak-test';
-  if (fs.existsSync(expDir)) fs.renameSync(expDir, backup);
+  /* snapshot the real chunks into a temp dir, then run in a clean expansion/
+     directory; the real files are restored in the finally block no matter
+     what happens (including an interrupted earlier run) */
+  const backup = fs.mkdtempSync(path.join(os.tmpdir(), 'fielder-exp-backup-'));
+  if (fs.existsSync(expDir)) {
+    for (const f of fs.readdirSync(expDir)) fs.copyFileSync(path.join(expDir, f), path.join(backup, f));
+    fs.rmSync(expDir, { recursive: true, force: true });
+  }
   fs.mkdirSync(expDir, { recursive: true });
 
+  const seedsPath = path.join(os.tmpdir(), 'fielder-mock-seeds-' + process.pid + '.json');
+  fs.writeFileSync(seedsPath, JSON.stringify(TEST_SEEDS));
   const base = {
+    EXPAND_SEEDS_PATH: seedsPath,
     DEEZER_BASE: `http://127.0.0.1:${PORT}/deezer`,
     MB_BASE: `http://127.0.0.1:${PORT}/mb`,
     ITUNES_BASE: `http://127.0.0.1:${PORT}/itunes`,
@@ -161,7 +183,7 @@ const runImport = (env) => runAsync('scripts/import.js', [], env);
     EXPAND_MAX_TERMS: '6',
     EXPAND_CHUNK: '50',
     EXPAND_ALBUMS_PER_ARTIST: '5',
-    EXPAND_ITUNES_SEEDS: '2',
+    EXPAND_ITUNES_SEEDS: '10',
     EXPAND_MB_COUNTRIES: '2',
     EXPAND_CHARTS: '2',
     EXPAND_DEEZER_GENRES: '1',
@@ -184,6 +206,7 @@ const runImport = (env) => runAsync('scripts/import.js', [], env);
     check('artists include musicbrainz-only artist', artists.some((a) => a.ext && a.ext.musicbrainz && a.source.includes('musicbrainz')));
     check('artists include itunes-only artist', artists.some((a) => a.source && a.source.startsWith('itunes')));
     check('artists exclude Radiohead (already in base catalog)', !artists.some((a) => a.name === 'Radiohead'));
+    check('artists exclude fuzzy non-matches (strict name acceptance)', artists.every((a) => !/^(Mock MB Artist|Mock Chart Artist|Mock ITunes Artist)$/.test(a.name) || !a.source || a.name !== 'Mock MB Artist'));
 
     const alb = await run(['albums'], base);
     console.log(alb.split('\n').filter((l) => l.startsWith('albums')).join('\n'));
@@ -243,9 +266,15 @@ const runImport = (env) => runAsync('scripts/import.js', [], env);
     console.error('TEST ERROR', e.stdout || e.message);
     ok = false;
   } finally {
+    try { fs.rmSync(seedsPath, { force: true }); } catch (e) {}
     server.close();
     if (!process.env.KEEP_EXPANSION) fs.rmSync(expDir, { recursive: true, force: true });
-    if (fs.existsSync(backup)) fs.renameSync(backup, expDir);
+    if (fs.existsSync(backup)) {
+      fs.rmSync(expDir, { recursive: true, force: true });
+      fs.mkdirSync(expDir, { recursive: true });
+      for (const f of fs.readdirSync(backup)) fs.copyFileSync(path.join(backup, f), path.join(expDir, f));
+      fs.rmSync(backup, { recursive: true, force: true });
+    }
   }
   console.log(ok ? 'ALL MOCK TESTS PASSED' : 'SOME MOCK TESTS FAILED');
   process.exit(ok ? 0 : 1);

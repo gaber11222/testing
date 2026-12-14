@@ -24,7 +24,18 @@ const zlib = require('zlib');
 const { ensureDir, sleep, pool, slugify, readNdjson, fs, path } = require('./lib');
 const { fold } = require('../../app/lib/normalize');
 const P = require('./providers');
-const SEEDS = require('./expansion-seeds');
+/* EXPAND_SEEDS_PATH lets the offline test substitute a tiny seed file; in
+   production the curated seeds module is used. */
+/* EXPAND_SEEDS_PATH lets the offline test substitute a tiny seed list; accept
+   both a .js module (production curations) and a JSON file. */
+function loadSeeds() {
+  const p = process.env.EXPAND_SEEDS_PATH;
+  if (!p) return require('./expansion-seeds');
+  if (/^json$/i.test(path.extname(p).slice(1))) return JSON.parse(fs.readFileSync(p, 'utf8'));
+  return require(path.resolve(p));
+}
+const SEEDS = loadSeeds();
+const aliasSeeds = require('../search-alias-seeds');
 
 const OUT = path.join(process.cwd(), 'data', 'catalog', 'expansion');
 const STATE_FILE = path.join(OUT, 'state.json');
@@ -134,6 +145,23 @@ function chunkWriter(prefix, counterStart = 1) {
 
 function normName(s) { return fold(s).replace(/ /g, ''); }
 
+/* True when a provider's artist name is the same artist as the seed/variant we
+ * searched for: identical after folding (case, diacritics, spacing) or a member
+ * of the same curated spelling/transliteration equivalence class
+ * (أم كلثوم ↔ Umm Kulthum).  Ambiguous single words ("Warda" vs "A. Warda")
+ * do NOT match, so unrelated artists are never adopted. */
+function sameArtistName(a, b) {
+  const na = normName(a), nb = normName(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const ca = aliasSeeds.equivalenceClass(fold(a));
+  const cb = aliasSeeds.equivalenceClass(fold(b));
+  return ca != null && ca === cb;
+}
+
+/* Names that MusicBrainz/iTunes use as containers, not real artists. */
+const NOT_ARTISTS = new Set(['various artists', 'various', '[unknown]', 'unknown', 'unknown artist', '[anonymous]', 'anonymous', 'traditional', 'traditional folk']);
+
 /* ---------------- probe ---------------- */
 async function phaseProbe() {
   const results = {};
@@ -210,8 +238,8 @@ async function phaseDiscover() {
     const sres = await P.dz.searchArtist(t.term);
     const candidates = (sres && sres.data) || [];
     const key = normName(t.term);
-    const exact = candidates.find((a) => normName(a.name) === key);
-    const top = exact ? [exact] : candidates.slice(0, 2);
+    const exact = candidates.find((a) => sameArtistName(a.name, t.term));
+    const top = exact ? [exact] : [];
     for (const cand of top) {
       if (added >= LIMIT) return;
       const fetched = await P.dz.artist(cand.id);
@@ -240,6 +268,9 @@ async function phaseDiscover() {
       for (const a of (mb && mb.artists) || []) {
         if (added >= LIMIT) break;
         if (a.score < 80) continue;
+        if (!a.name || NOT_ARTISTS.has(String(a.name).toLowerCase())) continue;
+        /* only the artist we actually searched for, never a fuzzy neighbour */
+        if (!sameArtistName(a.name, t.term)) continue;
         accept({ name: a.name, ext: { musicbrainz: a.id }, source: 'musicbrainz-search',
           mbType: a.type || null, area: a.area ? a.area.name : null, begin: a['life-span'] ? a['life-span'].begin : null,
           seed: t.term });
@@ -292,6 +323,8 @@ async function phaseDiscover() {
       for (const a of (res && res.artists) || []) {
         if (added >= LIMIT) break;
         if (a.score < 70) continue;
+        if (!a.name || NOT_ARTISTS.has(String(a.name).toLowerCase())) continue;
+        if (a.type && a.type !== 'Person' && a.type !== 'Group' && a.type !== 'Orchestra' && a.type !== 'Choir') continue;
         accept({ name: a.name, ext: { musicbrainz: a.id }, source: 'musicbrainz-country:' + cc,
           mbType: a.type || null, area: a.area ? a.area.name : null, country: cc,
           begin: a['life-span'] ? a['life-span'].begin : null, seed: cc });
@@ -319,7 +352,7 @@ async function phaseDiscover() {
           if (base.artistNames.has(nk) || existingArtists.keys.has(nk)) continue;
           /* resolve the chart's artist on Deezer so albums/tracks can be fetched in one pass */
           const sres = await P.dz.searchArtist(artistName);
-          const cand = sres && sres.data && sres.data[0];
+          const cand = sres && sres.data && sres.data.find((a) => sameArtistName(a.name, artistName));
           if (!cand) continue;
           const f0 = await P.dz.artist(cand.id); const full = f0 && f0.id ? f0 : cand;
           accept({ name: full.name, ext: { deezer: full.id }, source: 'apple-chart:' + cc + ':' + kind,
@@ -343,7 +376,8 @@ async function phaseDiscover() {
       for (const r of (res && res.results) || []) {
         if (added >= LIMIT) break;
         const artistName = r.artistName;
-        if (!artistName) continue;
+        if (!artistName || NOT_ARTISTS.has(String(artistName).toLowerCase())) continue;
+        if (!sameArtistName(artistName, t.term)) continue;
         const nk = normName(artistName);
         if (base.artistNames.has(nk) || existingArtists.keys.has(nk)) continue;
         /* create the artist with the iTunes identifier; Deezer resolution
@@ -367,7 +401,7 @@ async function phaseDiscover() {
       for (const a of (res && res.artists && res.artists.items) || []) {
         if (added >= LIMIT) break;
         const sres = await P.dz.searchArtist(a.name);
-        const cand = sres && sres.data && sres.data[0];
+        const cand = sres && sres.data && sres.data.find((x) => sameArtistName(x.name, a.name));
         const full = cand ? ((await P.dz.artist(cand.id)) || cand) : null;
         accept({ name: a.name, ext: { spotify: a.id, deezer: full ? full.id : undefined }, source: 'spotify-search',
           picture: (full && full.picture_xl) || (a.images && a.images[0] ? a.images[0].url : null),
@@ -423,8 +457,7 @@ async function phaseAlbums() {
     let dzId = artist.ext && artist.ext.deezer;
     if (!dzId) {
       const sres = await P.dz.searchArtist(artist.name);
-      const key = normName(artist.name);
-      const best = (sres && sres.data && (sres.data.find((a) => normName(a.name) === key) || sres.data[0])) || null;
+      const best = (sres && sres.data && sres.data.find((a) => sameArtistName(a.name, artist.name))) || null;
       if (best) dzId = best.id;
     }
     let wroteForArtist = 0;
@@ -445,6 +478,7 @@ async function phaseAlbums() {
         if (base.albumIds.has(String(item.id)) || existingAlbums.ids.has('d:' + item.id)) continue;
         const album = await P.dz.album(item.id);
         if (!album || !album.tracks) continue;
+        if (album.artist && album.artist.name && !sameArtistName(album.artist.name, artist.name)) continue;
         const year = album.release_date ? Number(String(album.release_date).slice(0, 4)) : null;
         if (year && (year < EARLIEST_YEAR || year > LATEST_YEAR)) continue;
         const tracks = (album.tracks.data || []).map((t) => {
@@ -546,14 +580,25 @@ async function phaseEnrich() {
         }
       }
     }
-    /* Wikipedia summary (try language editions when country suggests one) */
+    /* Wikipedia summary (try language editions when country suggests one).
+       Only accept text that is clearly about a music artist — disambiguation
+       pages ("Topics referred to by the same term", "may refer to"), place
+       names, plant genera and unrelated people are ignored. */
+    const MUSIC_RE = /singer|musician|band\b|composer|rapper|songwriter|record producer|d\.?j\b|orchestra|ensemble|choir|vocalist|guitarist|pianist|violinist|drummer|oud|violin|qanun|composer|musical artist|music group|duo|trio|quartet|album|recording artist|pop |rock |jazz |hip hop|classical|folk|مغن|موسيق|ملحن|عازف|فرقة|مطرب|مطربة|ألبوم/i;
+    const DISAMBIG_RE = /topics referred to by the same term|may refer to|disambiguation|name list|surname list|given name|family name|genus of|species of|state in|village|municipality|unincorporated community|city in|town in|river in/i;
     const langs = ['en'];
     if (rec.country === 'EG' || rec.country === 'LB' || rec.country === 'SY' || rec.country === 'SA') langs.push('ar');
     if (rec.country === 'FR') langs.push('fr');
     if (rec.country === 'ES' || rec.country === 'MX' || rec.country === 'AR') langs.push('es');
     for (const lang of langs) {
       const w = await P.wikipedia.summary(a.name, lang);
-      if (w) { rec.bio = w.extract; rec.wiki = w.image; rec.wikipedia = w.page; rec.description = w.description; break; }
+      if (!w) continue;
+      const desc = String(w.description || '');
+      const extract = String(w.extract || '');
+      if (DISAMBIG_RE.test(desc) || DISAMBIG_RE.test(extract.slice(0, 400))) continue;
+      if (!MUSIC_RE.test(desc) && !MUSIC_RE.test(extract.slice(0, 600))) continue;
+      rec.bio = extract; rec.wiki = w.image; rec.wikipedia = w.page; rec.description = desc;
+      break;
     }
     writer.add(rec);
     done.add(key);

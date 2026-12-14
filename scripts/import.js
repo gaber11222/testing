@@ -117,6 +117,51 @@ function artistDedupKey(name) { return dedup.artistKey(name); }
 /* Register every curated spelling/transliteration variant of a stored artist
    name so later records under another script or spelling resolve to the same
    row (أم كلثوم ↔ Umm Kulthum, Mohamed Abdel Wahab ↔ محمد عبد الوهاب). */
+/* Wikipedia summaries are only useful when they describe a music artist.
+ * Disambiguation pages ("Topics referred to by the same term", "may refer to")
+ * and unrelated concepts (a bird, a Malaysian state, a knot) must never be
+ * stored as an artist biography. */
+const DISAMBIG_RE = /topics referred to by the same term|may refer to|disambiguation|name list|surname list|given name|family name|set index|list of people/i;
+const MUSIC_RE = /singer|musician|band\b|composer|rapper|songwriter|record producer|d\.?j\b|orchestra|ensemble|choir|vocalist|guitarist|pianist|violinist|drummer|oud|violin|qanun|musical artist|music group|duo|trio|quartet|recording artist|pop |rock |jazz |hip hop|classical|folk|album|مغن|موسيق|ملحن|عازف|فرقة|مطرب|مطربة|ألبوم/i;
+const CONTAINER_NAMES = new Set(['various artists', 'various', 'unknown', 'unknown artist', '[unknown]', 'anonymous', '[anonymous]', 'traditional', 'traditional folk']);
+
+/* Discovery records store the search term that produced them (`seed`).
+ * A search/chart result must be the same artist as the term searched for —
+ * identical after folding or a curated transliteration variant — otherwise it
+ * is a fuzzy neighbour and is rejected exactly like expand.js rejects it. */
+function sameArtistName(a, b) {
+  const na = fold(a || '').replace(/ /g, ''), nb = fold(b || '').replace(/ /g, '');
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const ca = aliasSeeds.equivalenceClass(fold(a)), cb = aliasSeeds.equivalenceClass(fold(b));
+  return ca != null && ca === cb;
+}
+function isRejectedExpansionArtist(a) {
+  const name = String(a.name || '').trim();
+  if (!name) return true;
+  if (CONTAINER_NAMES.has(name.toLowerCase())) return true;
+  const src = String(a.source || '');
+  if (a.seed && /search|chart|country/.test(src) && !sameArtistName(name, a.seed)) return true;
+  return false;
+}
+function cleanBio(bio, description) {
+  const b = bio ? String(bio) : null;
+  const d = description ? String(description) : null;
+  if (!b && !d) return { bio: null, description: null, junk: false };
+  if (DISAMBIG_RE.test(d || '') || DISAMBIG_RE.test((b || '').slice(0, 400))) return { bio: null, description: null, junk: true };
+  if (!MUSIC_RE.test(d || '') && !MUSIC_RE.test((b || '').slice(0, 600))) return { bio: null, description: null, junk: true };
+  return { bio: b, description: d, junk: false };
+}
+
+function isJunkBio(row) {
+  const d = String((row && row.description) || '');
+  const b = String((row && row.bio) || '');
+  if (!d && !b) return false;
+  if (DISAMBIG_RE.test(d) || DISAMBIG_RE.test(b.slice(0, 400))) return true;
+  if (!MUSIC_RE.test(d) && !MUSIC_RE.test(b.slice(0, 600))) return true;
+  return false;
+}
+
 function registerEquiv(ix, name, id) {
   for (const eq of aliasSeeds.equivalentNames(fold(name))) {
     if (eq && !ix.artistEquivKey.has(eq)) ix.artistEquivKey.set(eq, id);
@@ -469,9 +514,18 @@ function run(opts = {}) {
       const a = item.raw || item;
       const ex = item.ex || a.ext || {};
       if (!a || !a.name) continue;
+      /* container/placeholder names and fuzzy search neighbours are never
+         real artists: skip them so a repair pass stays repaired */
+      if (!item.isBase && isRejectedExpansionArtist(a)) { c.artists.skipped++; continue; }
       c.sourceRecords.artists++;
       const eBase = enrich.get(String(a.id)) || {};
-      const eExt = item.isBase ? {} : (extEnrichByName.get(artistDedupKey(a.name)) || {});
+      const eExtRaw = item.isBase ? {} : (extEnrichByName.get(artistDedupKey(a.name)) || {});
+      /* an enrichment record whose Wikipedia text is a disambiguation page or an
+         unrelated concept ("Sabah" = Malaysian state, "Warda" = disambig) has a
+         MusicBrainz id that is not a music artist — drop it entirely */
+      const eExt = isJunkBio({ description: eExtRaw.description, bio: eExtRaw.bio })
+        ? { ...eExtRaw, mbid: null, bio: null, description: null, wikipedia: null, wiki: null }
+        : eExtRaw;
       const e = {
         ...eExt,
         mbid: eBase.mbid || eExt.mbid || a.mbid || null,
@@ -487,10 +541,12 @@ function run(opts = {}) {
       const country = a.country || eExt.country || null;
       const genresArr = Array.isArray(e.genres) && e.genres.length ? e.genres : (Array.isArray(a.genres) ? a.genres : []);
       const genres = JSON.stringify(genresArr);
+      const _clean = cleanBio(e.bio || a.bio, e.description || a.description);
+      _clean.junk = !_clean.bio && !_clean.description && !!(e.bio || a.bio || e.description || a.description);
       const payload = {
         mbid: str(a.mbid || e.mbid), name: a.name, sort_name: a.sort_name || a.name,
         remote_picture: str(a.picture || a.remote_picture || e.wiki_image || null),
-        wiki_image: str(e.wiki_image), bio: str(e.bio || a.bio), description: str(e.description || a.description),
+        wiki_image: str(e.wiki_image), bio: str(_clean.bio || (a.bio && !_clean.junk ? a.bio : null)), description: str(_clean.description),
         wikipedia: str(e.wikipedia || a.wikipedia), country: str(country),
         area: str(e.area || a.area), formed: str(e.begin || a.formed),
         artist_type: str(e.type || a.artist_type), genres,
