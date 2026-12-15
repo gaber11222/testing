@@ -1,46 +1,46 @@
 {
   "artists": {
     "inserted": 0,
-    "enriched": 0,
-    "skipped": 768,
+    "enriched": 1,
+    "skipped": 947,
     "merged": 0
   },
   "albums": {
     "inserted": 0,
     "enriched": 0,
-    "skipped": 7828,
+    "skipped": 8006,
     "merged": 0
   },
   "songs": {
     "inserted": 0,
     "enriched": 0,
-    "skipped": 84793,
+    "skipped": 86865,
     "merged": 0
   },
   "duplicates": {
-    "external": 7775,
-    "key": 84503,
+    "external": 7983,
+    "key": 86610,
     "fuzzy": 0
   },
   "sourceRecords": {
-    "artists": 768,
-    "albums": 7780,
-    "songs": 84793
+    "artists": 948,
+    "albums": 7958,
+    "songs": 86865
   },
   "totals": {
-    "artists": 661,
-    "albums": 7328,
-    "songs": 85331,
+    "artists": 681,
+    "albums": 7633,
+    "songs": 88538,
     "genres": 15
   },
   "index": {
-    "song": 85331,
-    "album": 7328,
-    "artist": 661,
-    "label": 1172,
+    "song": 88538,
+    "album": 7633,
+    "artist": 681,
+    "label": 1231,
     "genre": 15,
     "aliases": 986,
-    "vocab": 33907
+    "vocab": 35325
   },
-  "durationMs": 3357
+  "durationMs": 3435
 }
