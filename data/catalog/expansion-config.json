@@ -1,7 +1,7 @@
 {
-  "artists": 120,
-  "albums_per_artist": 8,
-  "terms": 60,
-  "countries": 6,
-  "charts": 10
+  "artists": 300,
+  "albums_per_artist": 10,
+  "terms": 120,
+  "countries": 14,
+  "charts": 24
 }
