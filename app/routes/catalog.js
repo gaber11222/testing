@@ -3,6 +3,7 @@ const express = require('express');
 const { db } = require('../lib/db');
 const D = require('../lib/data');
 const h = require('../lib/helpers');
+const ExternalCatalog = require('../lib/external-catalog');
 const { decorateReviews } = require('./home');
 
 const router = express.Router();
@@ -36,6 +37,29 @@ function likersOf(type, id, limit = 8) {
 function activityFor(type, id, limit = 6) {
   return db.prepare(`SELECT a.*, u.username, u.display_name, u.avatar FROM activity a JOIN users u ON u.id=a.user_id
     WHERE a.item_type=? AND a.item_id=? ORDER BY a.created_at DESC LIMIT ?`).all(type, id, limit);
+}
+
+/* Resolve only the single external record a visitor opens. No catalog import.
+   The saved row is the small metadata anchor used by ratings/reviews/lists. */
+router.get('/catalog/:kind/:source/:externalId', async (req, res, next) => {
+  const kind = String(req.params.kind || '').toLowerCase();
+  const source = String(req.params.source || '').toLowerCase();
+  const externalId = String(req.params.externalId || '').trim();
+  if (!['song', 'album', 'artist'].includes(kind) || !['itunes', 'musicbrainz', 'audius'].includes(source) || !externalId || externalId.length > 100) {
+    return res.status(400).send('Unsupported music record.');
+  }
+  try {
+    const item = await ExternalCatalog.ensureExternalItem(kind, source, externalId);
+    if (!item) return res.status(404).send('This music record could not be found.');
+    return res.redirect(ExternalCatalogUrl(kind, item));
+  } catch (error) {
+    console.error('FIELDER external record lookup failed:', error.message);
+    return res.status(503).send('Music metadata is temporarily unavailable. Please try again.');
+  }
+});
+
+function ExternalCatalogUrl(kind, item) {
+  return D.itemUrl(kind, item);
 }
 
 /* ---------------- SONGS ---------------- */
