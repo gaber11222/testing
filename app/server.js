@@ -54,6 +54,7 @@ app.locals.getSiteStats = getSiteStats;
 app.use(require('./routes/auth'));
 app.use(require('./routes/home'));
 app.use(require('./routes/catalog'));
+app.use(require('./routes/external-catalog'));
 app.use(require('./routes/social'));
 app.use(require('./routes/profile'));
 app.use(require('./routes/lists'));
