@@ -102,6 +102,7 @@ function normalizedItem(kind, source, externalId, title, artist, image, year, so
     kind,
     title: name,
     slug: source + '-' + id,
+    external_id: id,
     sub: String(artist || '').trim(),
     sub_slug: slugify(artist || ''),
     image: image || null,
@@ -158,12 +159,14 @@ function musicBrainzItem(row, kind) {
 
 function audiusItem(row) {
   const user = row.user || {};
-  return normalizedItem(
+  const item = normalizedItem(
     'song', 'audius', row.id, row.title, user.name || user.handle,
     row.artwork && (row.artwork['480x480'] || row.artwork['150x150']),
     row.release_date && String(row.release_date).slice(0, 4),
     user.handle && row.permalink ? 'https://audius.co/' + user.handle + '/' + row.permalink.split('/').pop() : null
   );
+  if (item) item.duration = Number(row.duration) || null;
+  return item;
 }
 
 async function searchApple(query, kind, limit) {
@@ -331,7 +334,7 @@ async function browseMusic(kind, { limit = 60, offset = 0 } = {}) {
     try {
       const url = new URL('https://api.audius.co/v1/tracks/trending');
       url.searchParams.set('limit', String(Math.min(100, per + skip)));
-      url.searchParams.set('offset', String(skip));
+      url.searchParams.set('offset', '0');
       if (!process.env.AUDIUS_API_KEY) url.searchParams.set('app_name', 'FIELDER');
       const data = await fetchJson(url, {
         headers: process.env.AUDIUS_API_KEY ? { 'x-api-key': process.env.AUDIUS_API_KEY } : {},
