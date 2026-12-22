@@ -203,19 +203,7 @@
     } catch (err) { if (err.message !== 'auth') toast(err.message, true); }
   });
 
-  /* ---------- preview player ---------- */
-  const player = $('[data-player]');
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-play]');
-    if (!b || !player) return;
-    e.preventDefault();
-    const audio = $('audio', player);
-    audio.src = b.dataset.play;
-    audio.play();
-    $('[data-player-title]', player).textContent = b.dataset.title || '';
-    $('[data-player-artist]', player).textContent = b.dataset.artist || '';
-    player.classList.add('show');
-  });
+  /* Audio playback is intentionally unsupported in FIELDER. */
 
   /* ---------- diary quick log ---------- */
   const diaryForm = $('[data-diary-form]');
