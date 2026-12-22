@@ -257,11 +257,15 @@ async function lookupExternal(source, kind, externalId) {
     url.searchParams.set('country', process.env.ITUNES_COUNTRY || 'eg');
     if (kind === 'album') url.searchParams.set('entity', 'song');
     const json = await fetchJson(url, { ttl: 15 * 60 * 1000 });
-    return (json.results || []).find((row) => {
+    const primary = (json.results || []).find((row) => {
       if (kind === 'song') return row.wrapperType === 'track' && row.kind === 'song';
       if (kind === 'album') return row.wrapperType === 'collection';
       return row.wrapperType === 'artist';
     }) || null;
+    if (kind === 'album' && primary) {
+      primary.tracks = (json.results || []).filter((row) => row.wrapperType === 'track' && row.kind === 'song');
+    }
+    return primary;
   }
 
   if (source === 'musicbrainz') {
