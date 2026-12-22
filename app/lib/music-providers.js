@@ -195,11 +195,7 @@ async function searchAudius(query, limit) {
   const url = new URL('https://api.audius.co/v1/tracks/search');
   url.searchParams.set('query', query);
   url.searchParams.set('limit', String(Math.min(50, Math.max(1, limit))));
-  if (process.env.AUDIUS_API_KEY) {
-    url.searchParams.set('api_key', process.env.AUDIUS_API_KEY);
-  } else {
-    url.searchParams.set('app_name', 'FIELDER');
-  }
+  if (!process.env.AUDIUS_API_KEY) url.searchParams.set('app_name', 'FIELDER');
   const json = await fetchJson(url, {
     headers: process.env.AUDIUS_API_KEY ? { 'x-api-key': process.env.AUDIUS_API_KEY } : {},
     ttl: 3 * 60 * 1000,
@@ -286,8 +282,9 @@ async function lookupExternal(source, kind, externalId) {
     return musicBrainzJson(url);
   }
 
-  if (source === 'audius' && kind === 'song') {
-    const url = new URL('https://api.audius.co/v1/tracks/' + encodeURIComponent(id));
+  if (source === 'audius' && (kind === 'song' || kind === 'artist')) {
+    const resource = kind === 'song' ? 'tracks' : 'users';
+    const url = new URL('https://api.audius.co/v1/' + resource + '/' + encodeURIComponent(id));
     if (!process.env.AUDIUS_API_KEY) url.searchParams.set('app_name', 'FIELDER');
     const json = await fetchJson(url, {
       headers: process.env.AUDIUS_API_KEY ? { 'x-api-key': process.env.AUDIUS_API_KEY } : {},
