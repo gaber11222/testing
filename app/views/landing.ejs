@@ -15,7 +15,7 @@
     </div>
     <div class="hero-strip hero-shelf">
       <% heroItems.forEach(function (it) { %>
-        <a class="poster" href="/<%= it.item_type %>/<%= it.slug %>/" title="<%= it.title %>">
+        <a class="poster" href="<%= it.url || ("/" + it.item_type + "/" + it.slug + "/") %>" title="<%= it.title %>">
           <img src="<%= it.image || '/static/img/empty.svg' %>" alt="<%= it.title %>">
         </a>
       <% }); %>
