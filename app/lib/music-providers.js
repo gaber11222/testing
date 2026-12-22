@@ -200,7 +200,10 @@ async function searchAudius(query, limit) {
   } else {
     url.searchParams.set('app_name', 'FIELDER');
   }
-  const json = await fetchJson(url, { ttl: 3 * 60 * 1000 });
+  const json = await fetchJson(url, {
+    headers: process.env.AUDIUS_API_KEY ? { 'x-api-key': process.env.AUDIUS_API_KEY } : {},
+    ttl: 3 * 60 * 1000,
+  });
   return (json.data || []).map(audiusItem).filter(Boolean);
 }
 
@@ -285,17 +288,109 @@ async function lookupExternal(source, kind, externalId) {
 
   if (source === 'audius' && kind === 'song') {
     const url = new URL('https://api.audius.co/v1/tracks/' + encodeURIComponent(id));
-    if (process.env.AUDIUS_API_KEY) url.searchParams.set('api_key', process.env.AUDIUS_API_KEY);
-    else url.searchParams.set('app_name', 'FIELDER');
-    const json = await fetchJson(url, { ttl: 15 * 60 * 1000 });
-    return json.data || null;
+    if (!process.env.AUDIUS_API_KEY) url.searchParams.set('app_name', 'FIELDER');
+    const json = await fetchJson(url, {
+      headers: process.env.AUDIUS_API_KEY ? { 'x-api-key': process.env.AUDIUS_API_KEY } : {},
+      ttl: 15 * 60 * 1000,
+    });
+    return Array.isArray(json.data) ? (json.data[0] || null) : (json.data || null);
   }
 
   throw new Error('Unsupported music provider');
 }
 
+
+function appleFeedItem(row, kind) {
+  const id = row.id || row.trackId || row.collectionId;
+  const title = row.name || row.trackName || row.collectionName;
+  const artist = row.artistName || '';
+  const art = row.artwork && row.artwork.url
+    ? row.artwork.url.replace('{w}', '300').replace('{h}', '300')
+    : (row.artworkUrl100 || null);
+  const url = row.url || row.trackViewUrl || row.collectionViewUrl || null;
+  const year = row.releaseDate ? String(row.releaseDate).slice(0, 4) : null;
+  return normalizedItem(kind, 'itunes', id, title, artist, art, year, url);
+}
+
+/* Browse shelves are provider feeds, never an imported full-catalog snapshot. */
+async function browseMusic(kind, { limit = 60, offset = 0 } = {}) {
+  const per = Math.min(100, Math.max(1, limit));
+  const skip = Math.max(0, offset);
+  const country = String(process.env.ITUNES_COUNTRY || 'eg').toLowerCase();
+
+  if (kind === 'song' || kind === 'album') {
+    const entity = kind === 'song' ? 'songs' : 'albums';
+    const feedUrl = new URL(
+      'https://rss.marketingtools.apple.com/api/v2/' + country + '/music/most-played/' +
+      Math.min(100, per + skip) + '/' + entity + '.json'
+    );
+    const apple = await fetchJson(feedUrl, { ttl: 15 * 60 * 1000 });
+    const appleItems = ((apple.feed && apple.feed.results) || [])
+      .map((row) => appleFeedItem(row, kind)).filter(Boolean);
+
+    if (kind === 'album') return appleItems.slice(skip, skip + per);
+
+    let audiusItems = [];
+    try {
+      const url = new URL('https://api.audius.co/v1/tracks/trending');
+      url.searchParams.set('limit', String(Math.min(100, per + skip)));
+      url.searchParams.set('offset', String(skip));
+      if (!process.env.AUDIUS_API_KEY) url.searchParams.set('app_name', 'FIELDER');
+      const data = await fetchJson(url, {
+        headers: process.env.AUDIUS_API_KEY ? { 'x-api-key': process.env.AUDIUS_API_KEY } : {},
+        ttl: 5 * 60 * 1000,
+      });
+      audiusItems = (data.data || []).map(audiusItem).filter(Boolean);
+    } catch (error) {
+      /* Apple remains a useful song source when Audius is unavailable. */
+    }
+
+    const merged = [];
+    const seen = new Set();
+    for (const item of appleItems.concat(audiusItems)) {
+      const key = fold(item.title) + ':' + fold(item.sub);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+    return merged.slice(skip, skip + per);
+  }
+
+  if (kind === 'artist') {
+    const url = new URL('https://api.audius.co/v1/tracks/trending');
+    url.searchParams.set('limit', String(Math.min(100, per + skip)));
+    url.searchParams.set('offset', String(skip));
+    if (!process.env.AUDIUS_API_KEY) url.searchParams.set('app_name', 'FIELDER');
+    const json = await fetchJson(url, {
+      headers: process.env.AUDIUS_API_KEY ? { 'x-api-key': process.env.AUDIUS_API_KEY } : {},
+      ttl: 5 * 60 * 1000,
+    });
+    const artists = [];
+    const seen = new Set();
+    for (const track of json.data || []) {
+      const user = track.user || {};
+      const id = user.id && String(user.id);
+      const key = id || fold(user.name || user.handle);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const item = normalizedItem(
+        'artist', 'audius', id || key, user.name || user.handle,
+        user.handle ? '@' + user.handle : '',
+        user.image || user.profile_picture || null,
+        null, user.handle ? 'https://audius.co/' + user.handle : null
+      );
+      if (item) artists.push(item);
+      if (artists.length >= skip + per) break;
+    }
+    return artists.slice(skip, skip + per);
+  }
+
+  return [];
+}
+
 module.exports = {
   searchMusic,
+  browseMusic,
   lookupExternal,
   fold,
   slugify,
