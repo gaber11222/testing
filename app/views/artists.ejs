@@ -2,7 +2,7 @@
 <div class="page">
   <div class="container-wide">
     <h1 class="page-title">Artists</h1>
-    <p class="page-sub"><%= h.numberFmt(total) %> artists<%= letter ? ' starting with ' + letter : '' %></p>
+    <p class="page-sub"><%= liveCatalog ? "Artist discovery from connected music sources" : h.numberFmt(total) + " results" %></p>
     <div class="sort-bar">
       <span class="label">A–Z</span>
       <a href="/artists" class="<%= !letter ? 'active' : '' %>">All</a>
@@ -16,14 +16,15 @@
       <a href="/artists?sort=rating&letter=<%= letter %>" class="<%= sort === 'rating' ? 'active' : '' %>">Highest rated</a>
       <a href="/artists?sort=name&letter=<%= letter %>" class="<%= sort === 'name' ? 'active' : '' %>">Name</a>
     </div>
+    <% if (providerUnavailable) { %><div class="empty"><strong>Music discovery is temporarily unavailable</strong>Please try again shortly.</div><% } %>
     <div class="grid cols-6">
       <% rows.forEach(function (a) { %>
         <div class="card center">
-          <a class="poster round" href="/artist/<%= a.slug %>/" style="display:block">
-            <img loading="lazy" src="<%= a.picture || a.wiki_image || '/static/img/empty-artist.svg' %>" alt="<%= a.name %>">
+          <a class="poster round" href="<%= a.url || ("/artist/" + a.slug + "/") %>" style="display:block">
+            <img loading="lazy" src="<%= a.image || a.picture || a.wiki_image || '/static/img/empty-artist.svg' %>" alt="<%= a.name %>">
           </a>
           <div class="card-meta">
-            <span class="card-title"><a href="/artist/<%= a.slug %>/"><%= a.name %></a></span>
+            <span class="card-title"><a href="<%= a.url || ("/artist/" + a.slug + "/") %>"><%= a.name %></a></span>
             <div class="card-sub"><%= h.numberFmt(a.fans) %> fans</div>
           </div>
         </div>
