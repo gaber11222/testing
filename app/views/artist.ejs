@@ -3,7 +3,7 @@
   <div class="container backdrop-inner">
     <div class="item-hero">
       <div class="item-poster round">
-        <div class="poster round"><img src="<%= item.picture || item.wiki_image || '/static/img/empty-artist.svg' %>" alt="<%= item.name %>"></div>
+        <div class="poster round"><img src="<%= item.picture || item.remote_picture || item.wiki_image || '/static/img/empty-artist.svg' %>" alt="<%= item.name %>"></div>
       </div>
       <div class="item-main">
         <h1 class="item-title"><%= item.name %></h1>
