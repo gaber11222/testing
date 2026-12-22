@@ -256,6 +256,10 @@ async function lookupExternal(source, kind, externalId) {
     url.searchParams.set('id', id);
     url.searchParams.set('country', process.env.ITUNES_COUNTRY || 'eg');
     if (kind === 'album') url.searchParams.set('entity', 'song');
+    if (kind === 'artist') {
+      url.searchParams.set('entity', 'album');
+      url.searchParams.set('limit', '200');
+    }
     const json = await fetchJson(url, { ttl: 15 * 60 * 1000 });
     const primary = (json.results || []).find((row) => {
       if (kind === 'song') return row.wrapperType === 'track' && row.kind === 'song';
@@ -264,6 +268,9 @@ async function lookupExternal(source, kind, externalId) {
     }) || null;
     if (kind === 'album' && primary) {
       primary.tracks = (json.results || []).filter((row) => row.wrapperType === 'track' && row.kind === 'song');
+    }
+    if (kind === 'artist' && primary) {
+      primary.albums = (json.results || []).filter((row) => row.wrapperType === 'collection');
     }
     return primary;
   }
