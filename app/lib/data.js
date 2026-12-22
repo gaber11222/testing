@@ -22,10 +22,13 @@ function getItem(type, idOrSlug) {
     row.artist = db.prepare('SELECT id,name,slug,picture FROM artists WHERE id=?').get(row.artist_id) || null;
   }
   if (!row.image) {
-    row.image = type === 'artist' ? (row.picture || row.wiki_image || null) : (row.cover || null);
+    row.image = type === 'artist'
+      ? (row.picture || row.remote_picture || row.wiki_image || null)
+      : (row.cover || row.remote_cover || null);
   }
-  /* Fall back to the source CDN when a local copy has not been cached yet. */
-  if (!row.image) row.image = row.remote_picture || row.remote_cover || row.wiki_image || null;
+  /* Keep the existing templates' cover field compatible with remote artwork. */
+  if (type === 'album' && !row.cover) row.cover = row.remote_cover || null;
+  if (type === 'artist' && !row.picture) row.picture = row.remote_picture || null;
   if (type === 'song' && !row.image && row.album_id) {
     const al = db.prepare('SELECT cover, remote_cover FROM albums WHERE id=?').get(row.album_id);
     if (al) row.image = al.cover || al.remote_cover || null;
