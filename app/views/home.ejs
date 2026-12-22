@@ -62,12 +62,12 @@
           <div class="grid cols-4" style="gap:18px">
             <% popularItems.forEach(function (p) { %>
               <div class="card">
-                <a class="poster" href="/<%= p.item_type %>/<%= p.slug %>/">
+                <a class="poster" href="<%= p.url || ("/" + p.item_type + "/" + p.slug + "/") %>">
                   <img loading="lazy" src="<%= p.image || '/static/img/empty.svg' %>" alt="<%= p.title %>">
                   <span class="poster-badge"><%= p.item_type === 'song' ? 'Song' : p.item_type === 'album' ? 'Album' : 'Artist' %></span>
                 </a>
                 <div class="card-meta">
-                  <span class="card-title"><a href="/<%= p.item_type %>/<%= p.slug %>/"><%= p.title %></a></span>
+                  <span class="card-title"><a href="<%= p.url || ("/" + p.item_type + "/" + p.slug + "/") %>"><%= p.title %></a></span>
                   <div class="card-sub"><%= p.artist_name || '' %></div>
                   <div class="card-stars"><%- h.stars(p.avg_rating, {size:'sm'}) %> <span class="tiny muted"><%= p.rating_count %></span></div>
                 </div>
@@ -101,9 +101,9 @@
           <div class="sidebar-title">New releases</div>
           <% newReleases.forEach(function (a) { %>
             <div class="member-row" style="gap:10px">
-              <a class="poster" style="width:40px;flex:0 0 auto" href="/album/<%= a.slug %>/"><img src="<%= a.cover || '/static/img/empty.svg' %>" alt=""></a>
+              <a class="poster" style="width:40px;flex:0 0 auto" href="<%= a.url || ("/album/" + a.slug + "/") %>"><img src="<%= a.image || a.cover || '/static/img/empty.svg' %>" alt=""></a>
               <div style="min-width:0">
-                <a class="member-name" href="/album/<%= a.slug %>/"><%= a.title %></a>
+                <a class="member-name" href="<%= a.url || ("/album/" + a.slug + "/") %>"><%= a.title %></a>
                 <div class="member-sub"><%= a.artist_name %> · <%= a.year || '' %></div>
               </div>
             </div>
