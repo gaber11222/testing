@@ -1,0 +1,72 @@
+name: Verify live FIELDER catalog branch
+
+on:
+  push:
+    branches:
+      - fielder-live-catalog
+    paths:
+      - 'app/**'
+      - 'scripts/audit-live-catalog.js'
+      - '.github/workflows/verify-live-catalog.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+      - name: Install dependencies
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: |
+          if [ -f app/package-lock.json ]; then
+            npm ci --prefix app
+          else
+            npm install --prefix app
+          fi
+      - name: Check JavaScript syntax
+        run: |
+          find app scripts -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Compile EJS templates
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const ejs = require('./app/node_modules/ejs');
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const file = path.join(dir, entry.name);
+              if (entry.isDirectory()) walk(file);
+              else if (entry.isFile() && file.endsWith('.ejs')) {
+                ejs.compile(fs.readFileSync(file, 'utf8'), { filename: file });
+              }
+            }
+          }
+          walk('app/views');
+          console.log('All EJS templates compile.');
+          NODE
+      - name: Audit existing community references (read-only)
+        run: node scripts/audit-live-catalog.js
+      - name: Probe live providers
+        run: |
+          node <<'NODE'
+          const Providers = require('./app/lib/music-providers');
+          (async () => {
+            const out = await Providers.searchMusic('Radiohead', { types: ['song'], limit: 5 });
+            console.log(JSON.stringify({
+              resultCount: out.count,
+              providerErrors: out.providerErrors,
+              sources: [...new Set(out.items.map((item) => item.source))]
+            }, null, 2));
+            if (!out.count) throw new Error('No live song search results were returned.');
+          })().catch((error) => { console.error(error); process.exit(1); });
+          NODE
