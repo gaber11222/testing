@@ -3,6 +3,7 @@ const express = require('express');
 const { db } = require('../lib/db');
 const D = require('../lib/data');
 const h = require('../lib/helpers');
+const Providers = require('../lib/music-providers');
 
 const router = express.Router();
 
@@ -37,22 +38,21 @@ function decorateReviews(rows, userId) {
   }));
 }
 
-router.get('/', (req, res) => {
-  if (!req.user) return landing(req, res);
-  return home(req, res);
+router.get('/', async (req, res, next) => {
+  try {
+    if (!req.user) return await landing(req, res);
+    return await home(req, res);
+  } catch (error) { return next(error); }
 });
 
-function landing(req, res) {
-  /* The landing shelf shows cover art, so albums lead it. */
-  const heroItems = popularItemsAll(7, ['album']);
-  if (heroItems.length < 7) {
-    const taken = new Set(heroItems.map((x) => String(x.slug)));
-    const extra = db.prepare(`SELECT id, title, slug, cover FROM albums
-      WHERE cover IS NOT NULL ORDER BY fans DESC LIMIT 40`).all()
-      .filter((a) => !taken.has(a.slug))
-      .map((a) => ({ item_type: 'album', title: a.title, slug: a.slug, image: a.cover }));
-    for (const e of extra) { if (heroItems.length >= 7) break; heroItems.push(e); }
-  }
+async function landing(req, res) {
+  /* The landing shelf is fetched live; it is not backed by an imported catalog. */
+  let heroItems = [];
+  try {
+    heroItems = (await Providers.browseMusic('album', { limit: 7 })).map((item) => ({
+      item_type: 'album', title: item.title, slug: item.slug, image: item.image, url: item.url,
+    }));
+  } catch (error) { console.error('FIELDER landing discovery failed:', error.message); }
   const reviews = decorateReviews(D.popularReviews({ per: 6 }), null);
   const lists = D.popularLists({ per: 3 }).map((l) => ({ ...l, covers: D.listPreview(l.id, 4) }));
   res.render('landing', {
@@ -65,7 +65,7 @@ function landing(req, res) {
   });
 }
 
-function home(req, res) {
+async function home(req, res) {
   const user = req.user;
   const followingIds = db.prepare('SELECT following_id FROM follows WHERE follower_id=?').all(user.id).map((r) => r.following_id);
   const followingActivity = followingIds.length
@@ -73,9 +73,22 @@ function home(req, res) {
     : [];
   const popularReviews = decorateReviews(D.popularReviews({ per: 5 }), user.id);
   const recentDiary = D.diaryEntries({ publicOnly: true, limit: 6 });
-  const popularItems = popularItemsAll(8);
-  const newReleases = db.prepare(`SELECT a.*, ar.name artist_name FROM albums a JOIN artists ar ON ar.id=a.artist_id
-    WHERE a.year IS NOT NULL ORDER BY a.release_date DESC LIMIT 6`).all();
+  let popularItems = [];
+  let newReleases = [];
+  try {
+    const liveSongs = await Providers.browseMusic('song', { limit: 8 });
+    popularItems = liveSongs.map((item) => ({
+      item_type: 'song', title: item.title, slug: item.slug, image: item.image,
+      artist_name: item.sub || '', url: item.url, avg_rating: 0, rating_count: 0,
+    }));
+  } catch (error) { console.error('FIELDER home song discovery failed:', error.message); }
+  try {
+    const liveAlbums = await Providers.browseMusic('album', { limit: 6 });
+    newReleases = liveAlbums.map((item) => ({
+      title: item.title, slug: item.slug, cover: item.image, image: item.image,
+      artist_name: item.sub || '', year: item.year, url: item.url,
+    }));
+  } catch (error) { console.error('FIELDER home album discovery failed:', error.message); }
   const popularLists = db.prepare(`SELECT l.*, u.username, u.display_name,
       (SELECT COUNT(*) FROM list_items li WHERE li.list_id=l.id) item_count
     FROM lists l JOIN users u ON u.id=l.user_id WHERE l.is_private=0 ORDER BY l.id DESC LIMIT 4`).all();
@@ -103,9 +116,9 @@ function home(req, res) {
 }
 
 /* Root alias used after sign-in */
-router.get('/home', (req, res) => {
+router.get('/home', async (req, res, next) => {
   if (!req.user) return res.redirect('/');
-  return home(req, res);
+  try { return await home(req, res); } catch (error) { return next(error); }
 });
 
 router.get('/activity', (req, res) => {
