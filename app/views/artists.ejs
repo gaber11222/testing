@@ -2,7 +2,7 @@
 <div class="page">
   <div class="container-wide">
     <h1 class="page-title">Artists</h1>
-    <p class="page-sub"><%= liveCatalog ? "Artist discovery from connected music sources" : h.numberFmt(total) + " results" %></p>
+    <p class="page-sub"><%= (typeof liveCatalog !== 'undefined' && liveCatalog) ? "Artist discovery from connected music sources" : h.numberFmt(total) + " results" %></p>
     <div class="sort-bar">
       <span class="label">A–Z</span>
       <a href="/artists" class="<%= !letter ? 'active' : '' %>">All</a>
@@ -16,7 +16,7 @@
       <a href="/artists?sort=rating&letter=<%= letter %>" class="<%= sort === 'rating' ? 'active' : '' %>">Highest rated</a>
       <a href="/artists?sort=name&letter=<%= letter %>" class="<%= sort === 'name' ? 'active' : '' %>">Name</a>
     </div>
-    <% if (providerUnavailable) { %><div class="empty"><strong>Music discovery is temporarily unavailable</strong>Please try again shortly.</div><% } %>
+    <% if (typeof providerUnavailable !== 'undefined' && providerUnavailable) { %><div class="empty"><strong>Music discovery is temporarily unavailable</strong>Please try again shortly.</div><% } %>
     <div class="grid cols-6">
       <% rows.forEach(function (a) { %>
         <div class="card center">
