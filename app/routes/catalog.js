@@ -7,6 +7,7 @@ const { decorateReviews } = require('./home');
 
 const router = express.Router();
 const { canonicalGenre, canonicalGenres } = require('../lib/genres');
+const Providers = require('../lib/music-providers');
 
 /* Item genre badges resolve through the canonical map and the genres table,
    so every chip links to a genre page that actually lists matching items. */
@@ -38,27 +39,27 @@ function activityFor(type, id, limit = 6) {
 }
 
 /* ---------------- SONGS ---------------- */
-router.get('/songs', (req, res) => {
+router.get('/songs', async (req, res) => {
   const sort = req.query.sort || 'popular';
-  const page = Math.max(1, parseInt(req.query.page || '1', 10));
+  const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
   const per = 60;
-  const orders = {
-    popular: 's.popularity DESC',
-    title: 's.title COLLATE NOCASE ASC',
-    rating: 'avg_rating DESC',
-    recent: 's.id DESC',
-    duration: 's.duration ASC',
-  };
-  const order = orders[sort] || orders.popular;
-  const total = db.prepare('SELECT COUNT(*) c FROM songs').get().c;
-  const rows = db.prepare(`SELECT s.*, ar.name artist_name, ar.slug artist_slug, al.title album_title, al.slug album_slug,
-      COALESCE(al.cover, al.remote_cover) cover, (SELECT AVG(rating) FROM ratings r WHERE r.item_type='song' AND r.item_id=s.id) avg_rating,
-      (SELECT COUNT(*) FROM ratings r WHERE r.item_type='song' AND r.item_id=s.id) rating_count
-    FROM songs s JOIN artists ar ON ar.id=s.artist_id LEFT JOIN albums al ON al.id=s.album_id
-    ORDER BY ${order} LIMIT ? OFFSET ?`).all(per, (page - 1) * per);
-  res.render('songs', { title: 'Songs', rows, sort, page, total, per });
+  try {
+    const items = await Providers.browseMusic('song', { limit: per, offset: (page - 1) * per });
+    const rows = items.map((item) => ({
+      ...item,
+      cover: item.image,
+      artist_name: item.sub || '',
+      artist_url: '/search?q=' + encodeURIComponent(item.sub || '') + '&type=artist',
+      duration: item.duration || null,
+      avg_rating: 0,
+      rating_count: 0,
+    }));
+    res.render('songs', { title: 'Songs', rows, sort, page, total: rows.length, per, liveCatalog: true });
+  } catch (error) {
+    console.error('FIELDER song browse failed:', error.message);
+    res.render('songs', { title: 'Songs', rows: [], sort, page, total: 0, per, liveCatalog: true, providerUnavailable: true });
+  }
 });
-
 router.get('/song/:slug', (req, res, next) => {
   const item = D.getItem('song', req.params.slug);
   if (!item) return next();
@@ -99,26 +100,27 @@ router.get('/song/:slug/reviews', (req, res, next) => {
 });
 
 /* ---------------- ALBUMS ---------------- */
-router.get('/albums', (req, res) => {
+router.get('/albums', async (req, res) => {
   const sort = req.query.sort || 'popular';
-  const page = Math.max(1, parseInt(req.query.page || '1', 10));
+  const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
   const per = 60;
-  const orders = {
-    popular: 'a.fans DESC',
-    title: 'a.title COLLATE NOCASE ASC',
-    rating: 'avg_rating DESC',
-    recent: 'a.release_date DESC',
-    year: 'a.year DESC',
-  };
-  const order = orders[sort] || orders.popular;
-  const total = db.prepare('SELECT COUNT(*) c FROM albums').get().c;
-  const rows = db.prepare(`SELECT a.*, ar.name artist_name, ar.slug artist_slug,
-      (SELECT AVG(rating) FROM ratings r WHERE r.item_type='album' AND r.item_id=a.id) avg_rating,
-      (SELECT COUNT(*) FROM ratings r WHERE r.item_type='album' AND r.item_id=a.id) rating_count
-    FROM albums a JOIN artists ar ON ar.id=a.artist_id ORDER BY ${order} LIMIT ? OFFSET ?`).all(per, (page - 1) * per);
-  res.render('albums', { title: 'Albums', rows, sort, page, total, per });
+  try {
+    const items = await Providers.browseMusic('album', { limit: per, offset: (page - 1) * per });
+    const rows = items.map((item) => ({
+      ...item,
+      cover: item.image,
+      artist_name: item.sub || '',
+      artist_url: '/search?q=' + encodeURIComponent(item.sub || '') + '&type=artist',
+      album_type: 'album',
+      avg_rating: 0,
+      rating_count: 0,
+    }));
+    res.render('albums', { title: 'Albums', rows, sort, page, total: rows.length, per, liveCatalog: true });
+  } catch (error) {
+    console.error('FIELDER album browse failed:', error.message);
+    res.render('albums', { title: 'Albums', rows: [], sort, page, total: 0, per, liveCatalog: true, providerUnavailable: true });
+  }
 });
-
 router.get('/album/:slug', (req, res, next) => {
   const item = D.getItem('album', req.params.slug);
   if (!item) return next();
@@ -183,22 +185,29 @@ router.get('/albums/year/:year', (req, res) => {
 });
 
 /* ---------------- ARTISTS ---------------- */
-router.get('/artists', (req, res) => {
+router.get('/artists', async (req, res) => {
   const letter = (req.query.letter || '').toUpperCase();
   const sort = req.query.sort || 'popular';
-  const page = Math.max(1, parseInt(req.query.page || '1', 10));
+  const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
   const per = 96;
-  const orders = { popular: 'fans DESC', name: 'name COLLATE NOCASE ASC', rating: 'avg_rating DESC' };
-  const order = orders[sort] || orders.popular;
-  let where = '1=1'; const params = [];
-  if (letter && /^[A-Z]$/.test(letter)) { where += " AND UPPER(name) LIKE ?"; params.push(letter + '%'); }
-  const total = db.prepare(`SELECT COUNT(*) c FROM artists WHERE ${where}`).get(...params).c;
-  const rows = db.prepare(`SELECT a.*, (SELECT AVG(rating) FROM ratings r WHERE r.item_type='artist' AND r.item_id=a.id) avg_rating,
-      (SELECT COUNT(*) FROM ratings r WHERE r.item_type='artist' AND r.item_id=a.id) rating_count
-    FROM artists a WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...params, per, (page - 1) * per);
-  res.render('artists', { title: 'Artists', rows, sort, page, total, per, letter });
+  try {
+    let items = await Providers.browseMusic('artist', { limit: per, offset: (page - 1) * per });
+    if (letter && /^[A-Z]$/.test(letter)) {
+      items = items.filter((item) => String(item.title || '').toUpperCase().startsWith(letter));
+    }
+    const rows = items.map((item) => ({
+      ...item,
+      name: item.title,
+      picture: item.image,
+      fans: 0,
+      url: item.url,
+    }));
+    res.render('artists', { title: 'Artists', rows, sort, page, total: rows.length, per, letter, liveCatalog: true });
+  } catch (error) {
+    console.error('FIELDER artist browse failed:', error.message);
+    res.render('artists', { title: 'Artists', rows: [], sort, page, total: 0, per, letter, liveCatalog: true, providerUnavailable: true });
+  }
 });
-
 router.get('/artist/:slug', (req, res, next) => {
   const item = D.getItem('artist', req.params.slug);
   if (!item) return next();
