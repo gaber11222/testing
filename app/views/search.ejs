@@ -30,6 +30,10 @@
       <div class="empty"><strong>Find anything in music</strong>Search songs, albums, artists, labels and genres across the whole catalog. Try "Radiohead", "trip hop", "Blue Monday", "Björk" or "أم كلثوم".</div>
     <% } else { %>
 
+      <% if (providerUnavailable) { %>
+        <div class="empty"><strong>Music search is temporarily unavailable</strong>Please try again in a moment. Your FIELDER account and community data are unaffected.</div>
+      <% } %>
+
       <% if (suggestions && suggestions.length) { %>
         <div class="search-didyoumean small" style="margin:14px 0 4px;color:#8fa3b5">
           <%= fuzzy ? 'Showing close matches — did you mean' : 'Did you mean' %>:
@@ -43,8 +47,8 @@
         <div class="grid cols-4">
           <% artistsTop.forEach(function (a) { %>
             <div class="card" style="display:flex;gap:10px;align-items:center">
-              <a class="poster round" style="width:48px;flex:0 0 auto" href="/artist/<%= a.slug %>/"><img src="<%= a.image || '/static/img/empty-artist.svg' %>" alt=""></a>
-              <div><span class="card-title"><a href="/artist/<%= a.slug %>/"><%= a.title %></a></span><div class="card-sub"><%= a.sub || 'Artist' %></div></div>
+              <a class="poster round" style="width:48px;flex:0 0 auto" href="<%= a.url %>"><img src="<%= a.image || '/static/img/empty-artist.svg' %>" alt=""></a>
+              <div><span class="card-title"><a href="<%= a.url %>"><%= a.title %></a></span><div class="card-sub"><%= a.sub || 'Artist' %></div></div>
             </div>
           <% }); %>
         </div>
@@ -55,8 +59,8 @@
         <div class="grid cols-4">
           <% albumsTop.forEach(function (a) { %>
             <div class="card" style="display:flex;gap:10px;align-items:center">
-              <a class="poster" style="width:48px;flex:0 0 auto" href="/album/<%= a.slug %>/"><img src="<%= a.image || '/static/img/empty.svg' %>" alt=""></a>
-              <div><span class="card-title"><a href="/album/<%= a.slug %>/"><%= a.title %></a></span><div class="card-sub"><%= a.artist_name %><%= a.year ? ' · ' + a.year : '' %></div></div>
+              <a class="poster" style="width:48px;flex:0 0 auto" href="<%= a.url %>"><img src="<%= a.image || '/static/img/empty.svg' %>" alt=""></a>
+              <div><span class="card-title"><a href="<%= a.url %>"><%= a.title %></a></span><div class="card-sub"><%= a.artist_name %><%= a.year ? ' · ' + a.year : '' %></div></div>
             </div>
           <% }); %>
         </div>
@@ -67,8 +71,8 @@
         <div class="grid cols-4">
           <% songsTop.forEach(function (s) { %>
             <div class="card" style="display:flex;gap:10px;align-items:center">
-              <a class="poster" style="width:48px;flex:0 0 auto" href="/song/<%= s.slug %>/"><img src="<%= s.image || '/static/img/empty.svg' %>" alt=""></a>
-              <div><span class="card-title"><a href="/song/<%= s.slug %>/"><%= s.title %></a></span><div class="card-sub"><%= s.sub %></div></div>
+              <a class="poster" style="width:48px;flex:0 0 auto" href="<%= s.url %>"><img src="<%= s.image || '/static/img/empty.svg' %>" alt=""></a>
+              <div><span class="card-title"><a href="<%= s.url %>"><%= s.title %></a></span><div class="card-sub"><%= s.sub %></div></div>
             </div>
           <% }); %>
         </div>
