@@ -94,6 +94,7 @@ assert.equal(Providers.titleFocusedQuery('Nirvana Where Did You Sleep Last Night
 const terms = Wikidata.searchTerms('The Beatles Hey Jude', null);
 assert.deepEqual(terms, ['The Beatles Hey Jude', 'Hey Jude', 'The Beatles'], 'title term is searched before artist-only term');
 assert.deepEqual(Wikidata.searchTerms('البخت ويجز', null), ['البخت ويجز', 'البخت', 'ويجز'], 'Arabic title-first search terms are kept in useful order');
+assert.deepEqual(Wikidata.searchTerms('أنت عمري أم كلثوم', null), ['أنت عمري أم كلثوم', 'أنت عمري', 'انت عمري'], 'Arabic hamza normalization creates a useful alternate search term');
 assert.ok(Wikidata.searchTerms('The Beatles Hey Jude', null).length <= 3, 'Wikidata search uses at most three bounded terms');
 assert.ok(Wikidata.classify(wdEntity('Q60860674', ['Q55850593'] )) === 'song', 'Wikidata vocal track is a recording, not a work');
 assert.ok(C.variantTags('The Beatles: Hey Jude [DJ Edit]').includes('dj-edit'), 'DJ edits stay separate from the studio recording');
