@@ -95,7 +95,9 @@
                     <% if (item.variants && item.variants.length) { %> · <%= item.variants.join(', ') %><% } %>
                   </div>
                   <% if (item.sourceUrl && item.source === 'itunes') { %>
-                    <a class="small muted" href="<%= item.sourceUrl %>" target="_blank" rel="noopener">View in Apple Music Store</a>
+                    <a href="<%= item.sourceUrl %>" target="_blank" rel="noopener" aria-label="Get it on iTunes Store">
+                      <img loading="lazy" decoding="async" width="108" height="32" style="width:108px;height:auto;margin-top:7px" src="https://www.apple.com/lae/itunes/link/images/link-badge-itunes.png" alt="Get it on iTunes Store">
+                    </a>
                   <% } else if (item.sourceUrl) { %>
                     <a class="small muted" href="<%= item.sourceUrl %>" target="_blank" rel="noopener">View source</a>
                   <% } %>
@@ -306,13 +308,29 @@
     sourceLine.textContent = (item.sources && item.sources.length ? item.sources.join(' · ') : item.sourceLabel || item.source || '') +
       ((item.variants && item.variants.length) ? ' · ' + item.variants.join(', ') : '');
     meta.appendChild(sourceLine);
-    if (item.sourceUrl) {
+    if (item.sourceUrl && item.source === 'itunes') {
+      var sourceLink = document.createElement('a');
+      sourceLink.href = safeHref(item.sourceUrl);
+      sourceLink.target = '_blank';
+      sourceLink.rel = 'noopener';
+      sourceLink.setAttribute('aria-label', 'Get it on iTunes Store');
+      var badge = document.createElement('img');
+      badge.loading = 'lazy';
+      badge.decoding = 'async';
+      badge.width = 108;
+      badge.height = 32;
+      badge.alt = 'Get it on iTunes Store';
+      badge.src = 'https://www.apple.com/lae/itunes/link/images/link-badge-itunes.png';
+      badge.style.cssText = 'width:108px;height:auto;margin-top:7px';
+      sourceLink.appendChild(badge);
+      meta.appendChild(sourceLink);
+    } else if (item.sourceUrl) {
       var sourceLink = document.createElement('a');
       sourceLink.className = 'small muted';
       sourceLink.href = safeHref(item.sourceUrl);
       sourceLink.target = '_blank';
       sourceLink.rel = 'noopener';
-      sourceLink.textContent = item.source === 'itunes' ? 'View in Apple Music Store' : 'View source';
+      sourceLink.textContent = 'View source';
       meta.appendChild(sourceLink);
     }
     card.appendChild(meta);
