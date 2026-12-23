@@ -12,7 +12,7 @@ name: Verify FIELDER external search
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -44,6 +44,25 @@ jobs:
         run: node tests/external-search.test.js
       - name: Check whitespace and patch errors
         run: git diff HEAD^ --check
+      - name: Build a single-module Worker bundle for direct preview publish
+        run: npx --yes wrangler@4.177.0 deploy --dry-run --outdir=release-worker --config=wrangler.jsonc
+      - name: Publish compiled bundle to review branch
+        run: |
+          mkdir -p release-worker-upload
+          mapfile -t bundles < <(find release-worker -type f \\( -name '*.js' -o -name '*.mjs' \\) ! -name '*.map' | sort)
+          if [ "${#bundles[@]}" -ne 1 ]; then
+            echo "Expected one bundled Worker module; got ${#bundles[@]}."
+            find release-worker -maxdepth 3 -type f -print
+            exit 1
+          fi
+          cp "${bundles[0]}" release-worker-upload/worker.js
+          git add -f release-worker-upload/worker.js
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "build: prepare isolated FIELDER Worker bundle [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
       - name: Deploy isolated FIELDER preview (when credentials are configured)
         if: github.event_name == 'push'
         env:
