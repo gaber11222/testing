@@ -398,7 +398,10 @@ async function fetchDetail(kind, source, externalId, env, context = {}) {
         const artistId = source === "itunes" ? raw?.artistId
           : source === "audius" ? raw?.user?.id
           : raw?.["artist-credit"]?.find((entry) => entry.artist)?.artist?.id;
-        if (artistId) item.artistUrl = "/catalog/artist/" + source + "/" + encodeURIComponent(artistId) + "?title=" + encodeURIComponent(item.artistName || "");
+        if (artistId) {
+          const artistSource = source === "upc" ? "itunes" : source;
+          item.artistUrl = "/catalog/artist/" + artistSource + "/" + encodeURIComponent(artistId) + "?title=" + encodeURIComponent(item.artistName || "");
+        }
         else if (item.artistName) item.artistUrl = "/search?q=" + encodeURIComponent(item.artistName) + "&type=artist";
       }
       return item;
@@ -671,7 +674,7 @@ async function handleFetch(request, env) {
     const reviewCount = await db.prepare("SELECT COUNT(*) AS n FROM reviews WHERE item_ref=? AND is_private=0").bind(item.refKey).first();
     const lists = await listRowsFor(db, user?.id);
     return page("worker-detail", {
-      title: item.title, kind, source, sourceLabel: sourceLabel(source), item,
+      title: item.title, kind, source, sourceLabel: sourceLabel(item.metadataSource || source), item,
       summary, reviews, reviewCount: reviewCount?.n || 0,
       myRating: myRatingRow?.rating ?? null, myReview, inWant: !!watch,
       isFavorite: favorite?.current === item.refKey,
