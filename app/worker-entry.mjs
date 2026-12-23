@@ -609,7 +609,7 @@ async function handleFetch(request, env) {
     if (q.length >= 2) {
       try {
         const types = type && SOURCE_BY_KIND[type] ? [type] : ["song", "album", "artist"];
-        const found = await Providers.searchMusic(q, { types, limit: 60, offset: 0 });
+        const found = await Providers.searchMusicFast(q, { types, limit: 60, offset: 0 });
         results = (found.items || []).map((item) => ({ ...item, image: safeArtwork(item.image) }));
         providerStatuses = found.providerStatuses || [];
         resultState = found.resultState || (results.length ? "results" : "no_results");
@@ -989,6 +989,56 @@ async function handleFetch(request, env) {
     } catch {
       return json({ results: [] });
     }
+  }
+
+  if (path === "/api/search/stream" && method === "GET") {
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
+    const requestedType = String(url.searchParams.get("type") || "");
+    const types = requestedType && SOURCE_BY_KIND[requestedType]
+      ? [requestedType]
+      : ["song", "album", "artist"];
+    if (q.length < 2) return response("", 204, { "Content-Type": "text/event-stream; charset=utf-8" });
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        const emit = (name, data) => {
+          try {
+            controller.enqueue(encoder.encode("event: " + name + "\ndata: " + JSON.stringify(data) + "\n\n"));
+          } catch (_) {}
+        };
+        (async () => {
+          emit("start", { query: q });
+          try {
+            const result = await Providers.searchMusicAdditional(q, { types }, (update) => {
+              emit("provider", {
+                sourceStatus: update.sourceStatus,
+                providerStatuses: update.providerStatuses,
+                items: update.items || [],
+              });
+            });
+            emit("complete", result);
+          } catch (error) {
+            console.error("FIELDER progressive provider search failed", error?.message || error);
+            emit("complete", {
+              items: [], providerStatuses: [{
+                source: "additional", label: "Additional sources", status: "unavailable",
+                count: 0, message: String(error?.message || "Source unavailable").slice(0, 160),
+              }],
+              resultState: "providers_unavailable",
+            });
+          } finally {
+            try { controller.close(); } catch (_) {}
+          }
+        })();
+      },
+    });
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    });
   }
 
   if (path === "/lists/new" && method === "GET") {
