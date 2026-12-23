@@ -51,6 +51,58 @@ async function searchMusic(query,options={}){
     resultState:items.length?(failed?'partial':'results'):(available?'no_results':'providers_unavailable')};
 }
 
+async function searchMusicFast(query,options={}){
+  const q=String(query||'').trim().slice(0,120);
+  if(q.length<2)return {query:q,items:[],providerStatuses:[],resultState:'empty_query'};
+  const types=(options.types?.length?options.types:['song','album','artist']).filter(x=>['song','album','artist'].includes(x));
+  const jobs=[];
+  if(types.length>1)jobs.push(['apple',()=>Apple.searchAll(q,{limit:50,country:'eg'})]);
+  else jobs.push(['apple',()=>Apple.search(q,types[0]||'song',{limit:50,country:'eg'})]);
+  if(types.includes('song'))jobs.push(['audius',()=>Audius.search(q,'song',{limit:25})]);
+  if(types.includes('artist'))jobs.push(['audius',()=>Audius.search(q,'artist',{limit:15})]);
+  const settled=await Promise.allSettled(jobs.map(([,run])=>run()));
+  const providerStatuses=[],items=[];
+  settled.forEach((r,i)=>{
+    const source=jobs[i][0];
+    if(r.status==='rejected'){providerStatuses.push(status(source,null,r.reason));return;}
+    const rows=r.value||[];providerStatuses.push(status(source,rows,null));
+    rows.forEach(item=>{if(types.includes(item.kind))items.push(item);});
+  });
+  const ranked=C.merge(items,q);
+  const available=providerStatuses.filter(x=>x.status!=='unavailable').length;
+  const failed=providerStatuses.some(x=>x.status==='unavailable');
+  return {query:q,items:ranked,providerStatuses,resultState:ranked.length?(failed?'partial':'results'):(available?'no_results':'providers_unavailable')};
+}
+
+async function searchMusicAdditional(query,options={},onProvider=()=>{}){
+  const q=String(query||'').trim().slice(0,120);
+  if(q.length<2)return {items:[],providerStatuses:[],resultState:'empty_query'};
+  const types=(options.types?.length?options.types:['song','album','artist']).filter(x=>['song','album','artist'].includes(x));
+  const all=types.length>1;
+  const jobs=[];
+  const mbKind=all?'song':(types[0]||'song');
+  jobs.push(['musicbrainz',()=>MusicBrainz.search(q,mbKind,{limit:40})]);
+  jobs.push(['wikidata',()=>Wikidata.search(q,all?null:types[0],{limit:15})]);
+  if(types.includes('song'))jobs.push(['internet_archive',()=>InternetArchive.search(q,{limit:8})]);
+  const providerStatuses=[],music=[],archive=[];
+  await Promise.all(jobs.map(async([source,run])=>{
+    try{
+      const rows=await run();
+      providerStatuses.push(status(source,rows,null));
+      for(const item of rows){if(item.kind==='archive')archive.push(item);else if(item.kind==='work'||types.includes(item.kind))music.push(item);}
+      const sorted=C.merge(music,q).concat(archive.map(x=>({...x,score:C.score(x,q)-60})).sort((a,b)=>b.score-a.score).slice(0,6));
+      onProvider({sourceStatus:providerStatuses.find(x=>x.source===source),items:sorted,providerStatuses:[...providerStatuses]});
+    }catch(error){
+      providerStatuses.push(status(source,null,error));
+      onProvider({sourceStatus:providerStatuses.find(x=>x.source===source),items:C.merge(music,q).concat(archive),providerStatuses:[...providerStatuses]});
+    }
+  }));
+  const items=C.merge(music,q).concat(archive.map(x=>({...x,score:C.score(x,q)-60})).sort((a,b)=>b.score-a.score).slice(0,6));
+  const available=providerStatuses.filter(x=>x.status!=='unavailable').length;
+  const failed=providerStatuses.some(x=>x.status==='unavailable');
+  return {items,providerStatuses,resultState:items.length?(failed?'partial':'results'):(available?'no_results':'providers_unavailable')};
+}
+
 async function lookupExternal(source,kind,id){
   if(source==='itunes')return Apple.lookup(id,kind);
   if(source==='upc'||source==='itunes_upc')return Apple.lookupUPC(id);
@@ -102,5 +154,5 @@ async function fallbackByMusicBrainzId(kind,id){
 function providerStatus(){
   return {musicbrainz:MusicBrainz.status(),cache:'bounded in-memory only'};
 }
-module.exports={searchMusic,lookupExternal,fallbackDetail,fallbackByMusicBrainzId,providerStatus,
+module.exports={searchMusic,searchMusicFast,searchMusicAdditional,lookupExternal,fallbackDetail,fallbackByMusicBrainzId,providerStatus,
   sourceLabel:C.sourceLabel,fold:C.fold};
