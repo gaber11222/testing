@@ -7,9 +7,10 @@ const Wikidata=require('./providers/wikidata');
 const InternetArchive=require('./providers/internet-archive');
 
 function status(source,rows,error){
-  const label=source.startsWith('audius_')
-    ? 'Audius — '+({tracks:'tracks',artists:'artists'}[source.slice('audius_'.length)]||'')
-    : C.sourceLabel(source);
+  const label=source==='apple_title_fallback' ? 'Apple — title-focused search'
+    : source.startsWith('audius_')
+      ? 'Audius — '+({tracks:'tracks',artists:'artists'}[source.slice('audius_'.length)]||'')
+      : C.sourceLabel(source);
   return {source,label,status:error?'unavailable':rows?.length?'available':'no_results',
     count:rows?.length||0,message:error?String(error.message||'Unavailable').slice(0,160):null,
     httpStatus:error?.status||null,retryAfter:error?.retryAfter||null};
@@ -75,6 +76,21 @@ async function searchMusicFast(query,options={}){
   return {query:q,items:ranked,providerStatuses,resultState:ranked.length?(failed?'partial':'results'):(available?'no_results':'providers_unavailable')};
 }
 
+function titleFocusedQuery(query){
+  const raw=String(query||'').trim();
+  const words=raw.split(/\s+/).filter(Boolean);
+  if(words.length<2)return '';
+  if(C.hasArabic(raw)){
+    const split=Math.ceil(words.length/2);
+    const candidate=words.slice(0,split).join(' ');
+    return candidate.length>=2?candidate:'';
+  }
+  let split=words.length===2?1:Math.floor(words.length/2);
+  if(words[0].toLowerCase()==='the'&&words.length>=4)split=2;
+  const candidate=words.slice(split).join(' ');
+  return candidate.length>=2?candidate:'';
+}
+
 async function searchMusicAdditional(query,options={},onProvider=()=>{}){
   const q=String(query||'').trim().slice(0,120);
   if(q.length<2)return {items:[],providerStatuses:[],resultState:'empty_query'};
@@ -87,6 +103,12 @@ async function searchMusicAdditional(query,options={},onProvider=()=>{}){
   const mbKind=all?'song':(types[0]||'song');
   jobs.push(['musicbrainz',()=>MusicBrainz.search(q,mbKind,{limit:40})]);
   jobs.push(['wikidata',()=>Wikidata.search(q,all?null:types[0],{limit:15})]);
+  if(types.includes('song')&&Number(options.fastCount||0)<5){
+    const focused=titleFocusedQuery(q);
+    if(focused&&C.fold(focused)!==C.fold(q)){
+      jobs.push(['apple_title_fallback',()=>Apple.searchAll(focused,{limit:40,country:C.hasArabic(q)?'eg':'us'})]);
+    }
+  }
   if(types.includes('song'))jobs.push(['audius_tracks',()=>Audius.search(q,'song',{limit:25})]);
   if(types.includes('artist'))jobs.push(['audius_artists',()=>Audius.search(q,'artist',{limit:15})]);
   if(types.includes('song'))jobs.push(['internet_archive',()=>InternetArchive.search(q,{limit:8})]);
