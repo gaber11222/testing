@@ -62,6 +62,13 @@ async function main() {
   assert.equal(healthData.ok, true);
   assert.equal(healthData.playback, false);
 
+  for (const path of ['/static/img/empty.svg', '/static/img/empty-artist.svg']) {
+    const image = await get(path);
+    assert.equal(image.status, 200, 'Branded missing-artwork placeholder should load: ' + path);
+    assert.match(image.headers.get('content-type') || '', /image\/svg\+xml/i);
+    assert.ok(image.body.includes('FIELDER'), 'Placeholder should use FIELDER brand artwork');
+  }
+
   const queries = [
     'البخت ويجز',
     'انت عمري أم كلثوم',
@@ -103,6 +110,14 @@ async function main() {
     if (item && item.kind) allItems.set(item.kind + ':' + item.source + ':' + item.external_id, item);
   }
   const results = [...allItems.values()];
+  const appleFallbackStatus = (completion.providerStatuses || []).find((provider) => provider.source === 'apple_title_fallback');
+  assert.ok(appleFallbackStatus, 'Sparse fast results should invoke the title-focused Apple search fallback');
+  const appleSong = results.find((item) => item.kind === 'song' && item.source === 'itunes' && item.url && item.external_id);
+  if (appleSong) {
+    const appleDetail = await get(appleSong.url, 20000);
+    assert.equal(appleDetail.status, 200, 'Apple-backed song detail must be clickable');
+    noAudioPlayback(appleDetail.body);
+  }
   const song = results.find((item) => item.kind === 'song' && item.url && item.external_id);
   assert.ok(song, 'No clickable song result was returned by the combined live providers');
 
