@@ -61,7 +61,7 @@ jobs:
             exit 1
           fi
           cp "${bundles[0]}" release-worker-upload/worker.js
-          git add -f release-worker-upload/worker.js
+          git add --sparse -f release-worker-upload/worker.js
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
