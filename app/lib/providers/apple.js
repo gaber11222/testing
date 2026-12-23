@@ -27,6 +27,31 @@ async function search(query,kind,{country='eg',limit=50}={}){
   return (data.results||[]).map(x=>mapRow(x,kind)).filter(Boolean);
 }
 
+async function searchAll(query,{country='eg',limit=50}={}){
+  const u=new URL('https://itunes.apple.com/search');
+  u.searchParams.set('term',query);u.searchParams.set('country',country);
+  u.searchParams.set('media','music');u.searchParams.set('entity','song');
+  u.searchParams.set('limit',String(Math.min(50,Math.max(1,limit))));
+  const data=await C.fetchJson(u,{ttl:60000,timeoutMs:6500});
+  const songs=[],albums=new Map(),artists=new Map();
+  for(const row of data.results||[]){
+    const song=mapRow(row,'song');if(song)songs.push(song);
+    if(row.collectionId&&!albums.has(String(row.collectionId))){
+      const item=C.makeItem('album','itunes',row.collectionId,row.collectionName,row.artistName,{
+        image:row.artworkUrl100,year:row.releaseDate,artistId:row.artistId,artistSource:'itunes',sourceUrl:row.collectionViewUrl
+      });
+      if(item)albums.set(String(row.collectionId),item);
+    }
+    if(row.artistId&&!artists.has(String(row.artistId))){
+      const item=C.makeItem('artist','itunes',row.artistId,row.artistName,'',{
+        image:row.artworkUrl100,sourceUrl:row.artistViewUrl
+      });
+      if(item)artists.set(String(row.artistId),item);
+    }
+  }
+  return songs.concat([...albums.values()],[...artists.values()]);
+}
+
 async function lookup(id,kind,{country='eg'}={}){
   const u=new URL('https://itunes.apple.com/lookup');
   u.searchParams.set('id',String(id));u.searchParams.set('country',country);
@@ -56,4 +81,4 @@ function strictMatch(rows,ctx){
       (!artist||a===artist)&&C.variantTags(x.title).join('|')===variants;
   })||null;
 }
-module.exports={search,lookup,lookupUPC,strictMatch};
+module.exports={search,searchAll,lookup,lookupUPC,strictMatch};
