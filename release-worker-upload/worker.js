@@ -259,6 +259,43 @@ var require_apple = __commonJS({
   "app/lib/providers/apple.js"(exports, module) {
     "use strict";
     var C = require_common();
+    var appleQueue = Promise.resolve();
+    var lastAppleRequestAt = 0;
+    var appleCooldownUntil = 0;
+    function retryDelaySeconds(value, fallback = 60) {
+      const raw = String(value || "").trim();
+      if (/^\d+(\.\d+)?$/.test(raw)) return Math.max(1, Math.min(1800, Number(raw)));
+      const date = Date.parse(raw);
+      if (Number.isFinite(date)) return Math.max(1, Math.min(1800, (date - Date.now()) / 1e3));
+      return fallback;
+    }
+    __name(retryDelaySeconds, "retryDelaySeconds");
+    async function appleJson(url, options = {}) {
+      const task = appleQueue.then(async () => {
+        if (Date.now() < appleCooldownUntil) {
+          const error = new Error("Apple Search is temporarily rate limited");
+          error.status = 429;
+          error.retryAfter = String(Math.ceil((appleCooldownUntil - Date.now()) / 1e3));
+          throw error;
+        }
+        const wait = Math.max(0, 3100 - (Date.now() - lastAppleRequestAt));
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+        try {
+          return await C.fetchJson(url, options);
+        } catch (error) {
+          if (error.status === 429 || error.status === 503) {
+            const seconds = retryDelaySeconds(error.retryAfter, 60);
+            appleCooldownUntil = Date.now() + seconds * 1e3;
+          }
+          throw error;
+        } finally {
+          lastAppleRequestAt = Date.now();
+        }
+      });
+      appleQueue = task.catch(() => void 0);
+      return task;
+    }
+    __name(appleJson, "appleJson");
     function mapRow(row, kind) {
       if (kind === "song") return C.makeItem(kind, "itunes", row.trackId, row.trackName, row.artistName, {
         image: row.artworkUrl100,
@@ -292,7 +329,7 @@ var require_apple = __commonJS({
       u.searchParams.set("media", "music");
       u.searchParams.set("entity", entity);
       u.searchParams.set("limit", String(Math.min(50, Math.max(1, limit))));
-      const data = await C.fetchJson(u, { ttl: 6e4, timeoutMs: 6500 });
+      const data = await appleJson(u, { ttl: 6e4, timeoutMs: 6500 });
       return (data.results || []).map((x) => mapRow(x, kind)).filter(Boolean);
     }
     __name(search, "search");
@@ -303,7 +340,7 @@ var require_apple = __commonJS({
       u.searchParams.set("media", "music");
       u.searchParams.set("entity", "song");
       u.searchParams.set("limit", String(Math.min(50, Math.max(1, limit))));
-      const data = await C.fetchJson(u, { ttl: 6e4, timeoutMs: 6500 });
+      const data = await appleJson(u, { ttl: 6e4, timeoutMs: 6500 });
       const songs = [], albums = /* @__PURE__ */ new Map(), artists = /* @__PURE__ */ new Map();
       for (const row of data.results || []) {
         const song = mapRow(row, "song");
@@ -341,7 +378,7 @@ var require_apple = __commonJS({
         u.searchParams.set("entity", "album");
         u.searchParams.set("limit", "200");
       }
-      const data = await C.fetchJson(u, { ttl: 3e5, timeoutMs: 6500 });
+      const data = await appleJson(u, { ttl: 3e5, timeoutMs: 6500 });
       const rows = data.results || [];
       const item = rows.find((x) => kind === "song" ? x.wrapperType === "track" && x.kind === "song" : kind === "album" ? x.wrapperType === "collection" : x.wrapperType === "artist") || null;
       if (item && kind === "album") item.tracks = rows.filter((x) => x.wrapperType === "track" && x.kind === "song");
@@ -355,7 +392,7 @@ var require_apple = __commonJS({
       u.searchParams.set("upc", String(upc));
       u.searchParams.set("entity", "song");
       u.searchParams.set("country", "eg");
-      const data = await C.fetchJson(u, { ttl: 3e5, timeoutMs: 6500 });
+      const data = await appleJson(u, { ttl: 3e5, timeoutMs: 6500 });
       const rows = data.results || [], item = rows.find((x) => x.wrapperType === "collection") || null;
       if (item) item.tracks = rows.filter((x) => x.wrapperType === "track" && x.kind === "song");
       return item;
@@ -543,6 +580,42 @@ var require_wikidata = __commonJS({
     "use strict";
     var C = require_common();
     var P = { INSTANCE: "P31", ARTIST: "P434", WORK: "P435", GROUP: "P436", RECORDING: "P4404", PERFORMER: "P175", DATE: "P577", IMAGE: "P18" };
+    var wikidataQueue = Promise.resolve();
+    var lastWikidataAt = 0;
+    var wikidataCooldownUntil = 0;
+    function retrySeconds(value, fallback = 120) {
+      const raw = String(value || "").trim();
+      if (/^\d+(\.\d+)?$/.test(raw)) return Math.max(1, Math.min(1800, Number(raw)));
+      const parsed = Date.parse(raw);
+      if (Number.isFinite(parsed)) return Math.max(1, Math.min(1800, (parsed - Date.now()) / 1e3));
+      return fallback;
+    }
+    __name(retrySeconds, "retrySeconds");
+    async function wikidataJson(url, options = {}) {
+      const task = wikidataQueue.then(async () => {
+        if (Date.now() < wikidataCooldownUntil) {
+          const error = new Error("Wikidata is in rate-limit cooldown");
+          error.status = 429;
+          error.retryAfter = String(Math.ceil((wikidataCooldownUntil - Date.now()) / 1e3));
+          throw error;
+        }
+        const wait = Math.max(0, 350 - (Date.now() - lastWikidataAt));
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+        try {
+          return await C.fetchJson(url, options);
+        } catch (error) {
+          if (error.status === 429 || error.status === 503) {
+            wikidataCooldownUntil = Date.now() + retrySeconds(error.retryAfter, 120) * 1e3;
+          }
+          throw error;
+        } finally {
+          lastWikidataAt = Date.now();
+        }
+      });
+      wikidataQueue = task.catch(() => void 0);
+      return task;
+    }
+    __name(wikidataJson, "wikidataJson");
     var SONG_RECORDING = "Q55850593";
     var SONG_WORK = "Q105543609";
     var ALBUM = "Q482994";
@@ -614,7 +687,7 @@ var require_wikidata = __commonJS({
     async function searchLang(query, lang, limit) {
       const u = new URL("https://www.wikidata.org/w/api.php");
       for (const [k, v] of Object.entries({ action: "wbsearchentities", search: query, language: lang, uselang: lang, format: "json", limit: Math.min(15, limit) })) u.searchParams.set(k, String(v));
-      const d = await C.fetchJson(u, { ttl: 12e4, timeoutMs: 6e3 });
+      const d = await wikidataJson(u, { ttl: 12e4, timeoutMs: 6e3 });
       return d.search || [];
     }
     __name(searchLang, "searchLang");
@@ -650,14 +723,14 @@ var require_wikidata = __commonJS({
       const ids = rows.map((x) => x.id);
       const u = new URL("https://www.wikidata.org/w/api.php");
       for (const [k, v] of Object.entries({ action: "wbgetentities", ids: ids.join("|"), props: "labels|descriptions|aliases|claims", languages: "en|ar", format: "json" })) u.searchParams.set(k, v);
-      const d = await C.fetchJson(u, { ttl: 12e4, timeoutMs: 6500 });
+      const d = await wikidataJson(u, { ttl: 12e4, timeoutMs: 6500 });
       return rows.map((r) => toItem(r, d.entities?.[r.id] || {})).filter((x) => x && (!kind || x.kind === kind || kind === "song" && x.kind === "work"));
     }
     __name(search, "search");
     async function lookup(id) {
       const u = new URL("https://www.wikidata.org/w/api.php");
       for (const [k, v] of Object.entries({ action: "wbgetentities", ids: String(id), props: "labels|descriptions|aliases|claims", languages: "en|ar", format: "json" })) u.searchParams.set(k, v);
-      const d = await C.fetchJson(u, { ttl: 3e5, timeoutMs: 6500 });
+      const d = await wikidataJson(u, { ttl: 3e5, timeoutMs: 6500 });
       return d.entities?.[String(id)] || null;
     }
     __name(lookup, "lookup");
