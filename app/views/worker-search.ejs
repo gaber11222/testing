@@ -94,6 +94,11 @@
                     <%= (item.sources && item.sources.length ? item.sources.join(' · ') : item.sourceLabel || item.source) %>
                     <% if (item.variants && item.variants.length) { %> · <%= item.variants.join(', ') %><% } %>
                   </div>
+                  <% if (item.sourceUrl && item.source === 'itunes') { %>
+                    <a class="small muted" href="<%= item.sourceUrl %>" target="_blank" rel="noopener">View in Apple Music Store</a>
+                  <% } else if (item.sourceUrl) { %>
+                    <a class="small muted" href="<%= item.sourceUrl %>" target="_blank" rel="noopener">View source</a>
+                  <% } %>
                 </div>
               </article>
             <% }); %>
@@ -301,6 +306,15 @@
     sourceLine.textContent = (item.sources && item.sources.length ? item.sources.join(' · ') : item.sourceLabel || item.source || '') +
       ((item.variants && item.variants.length) ? ' · ' + item.variants.join(', ') : '');
     meta.appendChild(sourceLine);
+    if (item.sourceUrl) {
+      var sourceLink = document.createElement('a');
+      sourceLink.className = 'small muted';
+      sourceLink.href = safeHref(item.sourceUrl);
+      sourceLink.target = '_blank';
+      sourceLink.rel = 'noopener';
+      sourceLink.textContent = item.source === 'itunes' ? 'View in Apple Music Store' : 'View source';
+      meta.appendChild(sourceLink);
+    }
     card.appendChild(meta);
     return card;
   }
