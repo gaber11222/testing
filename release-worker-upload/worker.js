@@ -7932,6 +7932,14 @@ async function handleFetch(request, env) {
   const secure = url.protocol === "https:";
   const token = cookieToken(request);
   const user = await getUser(env.DB, token);
+  if (path === "/static/img/empty.svg" || path === "/static/img/empty-artist.svg") {
+    const artist = path.endsWith("empty-artist.svg");
+    const artwork = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FIELDER artwork unavailable"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26343e"/><stop offset="1" stop-color="#11171c"/></linearGradient><radialGradient id="disc"><stop offset="0" stop-color="#354550"/><stop offset="1" stop-color="#19232b"/></radialGradient></defs><rect width="512" height="512" rx="28" fill="url(#bg)"/>' + (artist ? '<circle cx="256" cy="236" r="190" fill="#1b2831" stroke="#42545f" stroke-width="4"/>' : '<circle cx="256" cy="226" r="150" fill="url(#disc)" stroke="#3b4c58" stroke-width="3"/><circle cx="256" cy="226" r="103" fill="none" stroke="#617482" stroke-opacity=".28" stroke-width="3"/><circle cx="256" cy="226" r="58" fill="none" stroke="#617482" stroke-opacity=".24" stroke-width="3"/><circle cx="256" cy="226" r="13" fill="#11171c" stroke="#778a97" stroke-width="3"/>') + '<g transform="translate(145 126)"><g fill="#04d76f"><ellipse cx="36" cy="132" rx="27" ry="19" transform="rotate(-18 36 132)"/><path d="M56 129V48q0-8 8-8 10 0 20 10 15 14 20 34 2 8-7 11-8 2-11-6-4-10-12-15v55q0 10-9 10-9 0-9-10z"/></g><g fill="#f6ab1b" transform="translate(72 -12) scale(.86)"><ellipse cx="36" cy="132" rx="27" ry="19" transform="rotate(-18 36 132)"/><path d="M56 129V48q0-8 8-8 10 0 20 10 15 14 20 34 2 8-7 11-8 2-11-6-4-10-12-15v55q0 10-9 10-9 0-9-10z"/></g><g fill="#24b9ee" transform="translate(140 2) scale(.74)"><ellipse cx="36" cy="132" rx="27" ry="19" transform="rotate(-18 36 132)"/><path d="M56 129V48q0-8 8-8 10 0 20 10 15 14 20 34 2 8-7 11-8 2-11-6-4-10-12-15v55q0 10-9 10-9 0-9-10z"/></g></g><text x="256" y="430" fill="#edf2f5" font-family="Arial,Helvetica,sans-serif" font-size="36" font-weight="700" letter-spacing="8" text-anchor="middle">FIELDER</text><text x="256" y="458" fill="#8b9ba8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="600" letter-spacing="3" text-anchor="middle">' + (artist ? "ARTIST ARTWORK" : "ARTWORK UNAVAILABLE") + "</text></svg>";
+    return response(artwork, 200, {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=86400"
+    });
+  }
   if (path.startsWith("/static/")) {
     const assetUrl = new URL(request.url);
     assetUrl.pathname = assetUrl.pathname.replace(/^\/static(?=\/|$)/, "") || "/";
