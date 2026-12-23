@@ -4,7 +4,7 @@
     <div class="item-hero">
       <div class="item-poster <%= kind === 'artist' ? 'round' : '' %>">
         <div class="poster <%= kind === 'artist' ? 'round' : '' %>">
-          <img src="<%= item.image || (kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt="<%= item.title %>">
+          <img loading="eager" decoding="async" src="<%= item.image || (kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" onerror="this.onerror=null;this.src='<%= kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg' %>'" alt="<%= item.title %>">
         </div>
       </div>
       <div class="item-main">
@@ -13,7 +13,7 @@
           <div class="small muted" style="margin-top:10px">The original provider is temporarily unavailable. This page is showing the title and artist from the search result only; the recording identity has not been independently confirmed. Ratings and reviews are paused for this record.</div>
         <% } %>
         <% if (item.artistName && kind !== 'artist') { %>
-          <div class="item-subtitle"><%= kind === 'song' ? 'Song' : 'Album' %> by <%= item.artistName %></div>
+          <div class="item-subtitle"><%= kind === 'song' ? 'Song' : 'Album' %> by <% if (item.artistUrl) { %><a href="<%= item.artistUrl %>"><%= item.artistName %></a><% } else { %><%= item.artistName %><% } %></div>
         <% } %>
         <div class="item-credits">
           <% if (kind === 'album') { %>Album<% } else if (kind === 'song') { %>Song<% } else { %>Artist<% } %>
