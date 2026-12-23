@@ -347,7 +347,7 @@ function transientMusicItem(kind, source, externalId, raw) {
 }
 
 function sourceLabel(source) {
-  return ({ upc: "Apple Music catalogue", itunes: "Apple Music", musicbrainz: "MusicBrainz", audius: "Audius" })[source] || source;
+  return ({ upc: "Apple Music catalogue", itunes: "Apple Music", musicbrainz: "MusicBrainz", audius: "Audius", wikidata: "Wikidata" })[source] || source;
 }
 
 function normalizedProviderDetail(item, kind, identitySource, identityId) {
@@ -596,31 +596,39 @@ async function handleFetch(request, env) {
   }
 
   if (path === "/search" && method === "GET") {
-    const q = String(url.searchParams.get("q") || "").trim();
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
     const type = String(url.searchParams.get("type") || "");
     let results = [];
-    let providerUnavailable = false;
+    let providerStatuses = [];
+    let resultState = q.length >= 2 ? "providers_unavailable" : "empty_query";
     if (q.length >= 2) {
       try {
         const types = type && SOURCE_BY_KIND[type] ? [type] : ["song", "album", "artist"];
-        const found = await Providers.searchMusic(q, { types, limit: 48, offset: 0 });
+        const found = await Providers.searchMusic(q, { types, limit: 60, offset: 0 });
         results = (found.items || []).map((item) => ({ ...item, image: safeArtwork(item.image) }));
+        providerStatuses = found.providerStatuses || [];
+        resultState = found.resultState || (results.length ? "results" : "no_results");
       } catch (error) {
         console.error("FIELDER search error", error?.message || error);
-        providerUnavailable = true;
+        providerStatuses = [{ source: "all", label: "Search", status: "unavailable", count: 0, message: String(error?.message || "Search unavailable") }];
+        resultState = "providers_unavailable";
       }
     }
-    const resultsByType = ["song", "album", "artist"].map((kind) => ({
-      title: kind.charAt(0).toUpperCase() + kind.slice(1) + "s",
-      items: results.filter((item) => item.kind === kind),
-    }));
+    const resultsByType = [
+      { kind: "song", title: "Songs", items: results.filter((item) => item.kind === "song") },
+      { kind: "album", title: "Albums", items: results.filter((item) => item.kind === "album") },
+      { kind: "artist", title: "Artists", items: results.filter((item) => item.kind === "artist") },
+      { kind: "work", title: "Music works (not a specific recording)", items: results.filter((item) => item.kind === "work") },
+      { kind: "archive", title: "Archive references (not verified recordings)", items: results.filter((item) => item.kind === "archive") },
+    ];
     return page("worker-search", {
       title: q ? "Search: " + q : "Search", q, type,
-      results, resultsByType, providerUnavailable,
+      results, resultsByType, providerStatuses, resultState,
+      providerUnavailable: resultState === "providers_unavailable",
     }, 200, request, user);
   }
 
-  const detailMatch = path.match(/^\/catalog\/(song|album|artist)\/(itunes|upc|musicbrainz|audius)\/([^/]+)$/);
+  const detailMatch = path.match(/^\/catalog\/(song|album|artist)\/(itunes|upc|musicbrainz|audius|wikidata)\/([^/]+)$/);
   if (detailMatch && method === "GET") {
     const kind = detailMatch[1];
     const source = detailMatch[2];
@@ -628,12 +636,18 @@ async function handleFetch(request, env) {
     if (!SOURCE_BY_KIND[kind].has(source)) {
       return page("error", { title: "Not found", code: 404, message: "This music record is not supported." }, 404, request, user);
     }
+    const context = {
+      title: String(url.searchParams.get("title") || "").trim().slice(0, 180),
+      artist: String(url.searchParams.get("artist") || "").trim().slice(0, 180),
+      year: String(url.searchParams.get("year") || "").slice(0, 4),
+      duration: Number(url.searchParams.get("duration") || 0),
+    };
     let item;
     try {
-      item = await fetchDetail(kind, source, externalId);
+      item = await fetchDetail(kind, source, externalId, env, context);
     } catch (error) {
-      console.error("FIELDER detail lookup error", error?.message || error);
-      return page("error", { title: "Music metadata unavailable", code: 503, message: "This music record is temporarily unavailable. Please try again." }, 503, request, user);
+      console.error("FIELDER detail metadata unavailable after fallbacks", error?.message || error);
+      return page("error", { title: "Music record unavailable", code: 404, message: "The source could not confirm this record right now. Search by title and artist to try the other available providers." }, 404, request, user);
     }
     if (!item) return page("error", { title: "Not found", code: 404, message: "This music record could not be found." }, 404, request, user);
     const db = env.DB;
