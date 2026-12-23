@@ -105,14 +105,28 @@ async function main() {
   const results = [...allItems.values()];
   const song = results.find((item) => item.kind === 'song' && item.url && item.external_id);
   assert.ok(song, 'No clickable song result was returned by the combined live providers');
+
+  const fold = (value) => String(value || '').normalize('NFKD')
+    .replace(/[\\u0300-\\u036f\\u064b-\\u065f\\u0670\\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/[ىی]/g, 'ي').replace(/[ة]/g, 'ه')
+    .toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
+  const exactBeatlesRecording = results.find((item) =>
+    item.kind === 'song' &&
+    fold(item.title) === 'hey jude' &&
+    fold(item.artistName) === 'the beatles' &&
+    !(item.variants || []).length
+  );
+
   console.log('PROVIDER RESULTS', JSON.stringify({
     count: results.length,
     state: completion.resultState,
+    exactBeatlesRecordingFound: Boolean(exactBeatlesRecording),
     providers: (completion.providerStatuses || []).map((p) => ({ source: p.source, status: p.status, count: p.count, httpStatus: p.httpStatus })),
-    top: results.slice(0, 8).map((item) => ({ kind: item.kind, title: item.title, artist: item.artistName, source: item.source })),
+    top: results.slice(0, 12).map((item) => ({ kind: item.kind, title: item.title, artist: item.artistName, source: item.source, score: item.score })),
   }));
+  assert.ok(exactBeatlesRecording, 'Search returned no verified Hey Jude recording credited to The Beatles; covers/DJ edits are not an acceptable substitute.');
 
-  const detail = await get(song.url, 20000);
+  const detail = await get(exactBeatlesRecording.url, 20000);
   assert.equal(detail.status, 200, 'Clicking a provider search result should not return an HTTP error');
   assert.ok(!detail.body.includes('503'), 'Detail page still rendered a 503 message');
   assert.ok(/item-title/.test(detail.body), 'Music detail title missing');
