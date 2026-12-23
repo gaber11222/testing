@@ -368,6 +368,7 @@ function normalizedProviderDetail(item, kind, identitySource, identityId) {
     albums: [], songs: [], genres: [], sourceUrl: item.sourceUrl || item.source_url || null,
     externalId: String(identityId), source: identitySource, kind,
     metadataSource: item.source || identitySource,
+    metadataVerified: true,
     refKey: kind + ":" + storedSource + ":" + String(identityId),
     isrc: item.isrc || null,
   };
@@ -380,7 +381,7 @@ function contextOnlyDetail(kind, source, externalId, context) {
     image: null, year: String(context.year || ""), duration: Number(context.duration || 0),
     trackCount: 0, tracks: [], albums: [], songs: [], genres: [],
     sourceUrl: source === "musicbrainz" ? (kind === "song" ? "https://musicbrainz.org/recording/" + externalId : kind === "album" ? "https://musicbrainz.org/release-group/" + externalId : "https://musicbrainz.org/artist/" + externalId) : null,
-    externalId: String(externalId), source, kind, metadataSource: source,
+    externalId: String(externalId), source, kind, metadataSource: source, metadataVerified: false,
     refKey: kind + ":" + (source === "upc" ? "itunes_upc" : source) + ":" + String(externalId),
   };
 }
@@ -678,6 +679,7 @@ async function handleFetch(request, env) {
     const lists = await listRowsFor(db, user?.id);
     return page("worker-detail", {
       title: item.title, kind, source, sourceLabel: sourceLabel(item.metadataSource || source), item,
+      metadataVerified: item.metadataVerified !== false,
       summary, reviews, reviewCount: reviewCount?.n || 0,
       myRating: myRatingRow?.rating ?? null, myReview, inWant: !!watch,
       isFavorite: favorite?.current === item.refKey,
