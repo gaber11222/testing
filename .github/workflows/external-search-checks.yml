@@ -6,6 +6,7 @@ name: Verify FIELDER external search
     paths:
       - 'app/**'
       - 'tests/external-search.test.js'
+      - 'tests/cloudflare/**'
       - 'scripts/cloudflare/**'
       - 'wrangler.jsonc'
       - '.github/workflows/external-search-checks.yml'
@@ -79,3 +80,7 @@ jobs:
             exit 0
           fi
           npm run worker:deploy --prefix app
+      - name: Smoke-test public isolated FIELDER preview
+        env:
+          FIELDER_PREVIEW_URL: https://fielder-preview.gaber112221122.workers.dev
+        run: node tests/cloudflare/worker-preview-smoke-test.mjs
