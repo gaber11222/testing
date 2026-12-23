@@ -4,13 +4,16 @@
     <div class="item-hero">
       <div class="item-poster <%= kind === 'artist' ? 'round' : '' %>">
         <div class="poster <%= kind === 'artist' ? 'round' : '' %>">
-          <img src="<%= item.image || (kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt="<%= item.title %>">
+          <img loading="eager" decoding="async" src="<%= item.image || (kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" onerror="this.onerror=null;this.src='<%= kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg' %>'" alt="<%= item.title %>">
         </div>
       </div>
       <div class="item-main">
         <h1 class="item-title"><%= item.title %></h1>
+        <% if (metadataVerified === false) { %>
+          <div class="small muted" style="margin-top:10px">The original provider is temporarily unavailable. This page is showing the title and artist from the search result only; the recording identity has not been independently confirmed. Ratings and reviews are paused for this record.</div>
+        <% } %>
         <% if (item.artistName && kind !== 'artist') { %>
-          <div class="item-subtitle"><%= kind === 'song' ? 'Song' : 'Album' %> by <%= item.artistName %></div>
+          <div class="item-subtitle"><%= kind === 'song' ? 'Song' : 'Album' %> by <% if (item.artistUrl) { %><a href="<%= item.artistUrl %>"><%= item.artistName %></a><% } else { %><%= item.artistName %><% } %></div>
         <% } %>
         <div class="item-credits">
           <% if (kind === 'album') { %>Album<% } else if (kind === 'song') { %>Song<% } else { %>Artist<% } %>
@@ -25,18 +28,24 @@
           <% if (kind === 'album' && tracks.length) { %><div class="item-stat"><div class="k">Tracks</div><div class="v"><%= tracks.length %></div></div><% } %>
         </div>
         <div class="item-actions">
-          <% if (user) { %>
+          <% if (user && metadataVerified !== false) { %>
             <%- h.ratingWidget(kind, item.refKey, myRating, {cls:'lg'}) %>
             <button class="btn btn-sm <%= inWant ? 'is-on' : '' %>" data-watch data-type="<%= kind %>" data-id="<%= item.refKey %>"><span data-label><%= inWant ? 'In your want-to-listen' : 'Want to listen' %></span></button>
             <button class="btn btn-sm <%= isFavorite ? 'is-on' : '' %>" data-favorite data-type="<%= kind %>" data-id="<%= item.refKey %>"><span data-favorite-label><%= isFavorite ? 'Your favorite' : 'Add to favorites' %></span></button>
             <a class="btn btn-sm" href="#review-form">Review</a>
             <% if (kind !== 'artist') { %><a class="btn btn-sm" href="#diary-form">Log</a><% } %>
             <% if (lists.length) { %><button class="btn btn-sm" data-open-modal="worker-list-modal">Add to list</button><% } %>
-          <a class="btn btn-sm btn-outline" href="/lists/new">Create list</a>
-          <% } else { %>
+            <a class="btn btn-sm btn-outline" href="/lists/new">Create list</a>
+          <% } else if (user) { %>
+            <span class="small muted">Rating is paused until a provider confirms this recording.</span>
+          <% } else if (metadataVerified !== false) { %>
             <a class="btn btn-green" href="/signin?next=<%= encodeURIComponent('/catalog/' + kind + '/' + source + '/' + item.externalId) %>">Sign in to rate</a>
           <% } %>
-          <% if (item.sourceUrl) { %><a class="btn btn-sm btn-outline" href="<%= item.sourceUrl %>" target="_blank" rel="noopener">Source</a><% } %>
+          <% if (item.sourceUrl && (source === 'itunes' || item.metadataSource === 'itunes')) { %>
+            <a href="<%= item.sourceUrl %>" target="_blank" rel="noopener" aria-label="Get it on iTunes Store">
+              <img width="120" height="36" style="width:120px;height:auto;vertical-align:middle" src="https://www.apple.com/lae/itunes/link/images/link-badge-itunes.png" alt="Get it on iTunes Store">
+            </a>
+          <% } else if (item.sourceUrl) { %><a class="btn btn-sm btn-outline" href="<%= item.sourceUrl %>" target="_blank" rel="noopener">Source</a><% } %>
         </div>
       </div>
     </div>
@@ -60,7 +69,7 @@
           </div>
         <% } %>
 
-        <% if (user) { %>
+        <% if (user && metadataVerified !== false) { %>
           <div id="review-form" class="section-head" style="margin-top:30px"><h2><%= myReview ? 'Update your review' : 'Write a review' %></h2></div>
           <form method="post" action="/catalog/<%= kind %>/<%= source %>/<%= item.externalId %>/review" class="panel" style="margin-bottom:26px">
             <div class="flex wrap" style="margin-bottom:10px">

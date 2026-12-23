@@ -1,0 +1,97 @@
+name: Verify FIELDER external search
+"on":
+  push:
+    branches:
+      - search/external-metadata-v2
+    paths:
+      - 'app/**'
+      - 'tests/external-search.test.js'
+      - 'tests/cloudflare/**'
+      - 'scripts/cloudflare/**'
+      - 'wrangler.jsonc'
+      - '.github/workflows/external-search-checks.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: fielder-external-search-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out FIELDER
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            app
+            scripts/cloudflare
+            tests
+          sparse-checkout-cone-mode: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install dependencies
+        run: npm ci --prefix app
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+      - name: Build Cloudflare Worker templates
+        run: npm run worker:build --prefix app
+      - name: Check Worker and provider JavaScript
+        run: |
+          node --check app/worker-entry.mjs
+          node --check app/lib/music-providers.js
+          for file in app/lib/providers/*.js; do node --check "$file"; done
+      - name: Run multilingual matching tests
+        run: node tests/external-search.test.js
+      - name: Check whitespace and patch errors
+        run: git diff HEAD^ --check
+      - name: Build a single-module Worker bundle for direct preview publish
+        run: npx --yes wrangler@4.177.0 deploy --dry-run --outdir=release-worker --config=wrangler.jsonc
+      - name: Publish compiled bundle to review branch
+        run: |
+          mkdir -p release-worker-upload
+          mapfile -t bundles < <(find release-worker -type f \( -name '*.js' -o -name '*.mjs' \) ! -name '*.map' | sort)
+          if [ "${#bundles[@]}" -ne 1 ]; then
+            echo "Expected one bundled Worker module; got ${#bundles[@]}."
+            find release-worker -maxdepth 3 -type f -print
+            exit 1
+          fi
+          cp "${bundles[0]}" release-worker-upload/worker.js
+          git fetch origin "${GITHUB_REF_NAME}"
+          remote_sha="$(git rev-parse "origin/${GITHUB_REF_NAME}")"
+          if [ "$remote_sha" != "$GITHUB_SHA" ]; then
+            echo "The source branch advanced while this bundle was building; refusing to publish a stale bundle."
+            echo "A newer workflow run will build and publish the current branch head."
+            exit 1
+          fi
+          git add --sparse -f release-worker-upload/worker.js
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "build: prepare isolated FIELDER Worker bundle [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: Deploy isolated FIELDER preview (when credentials are configured)
+        if: github.event_name == 'push'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Preview deployment skipped. Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to enable it."
+            exit 0
+          fi
+          npm run worker:deploy --prefix app
+      - name: Smoke-test public isolated FIELDER preview
+        env:
+          FIELDER_PREVIEW_URL: https://fielder-preview.gaber112221122.workers.dev
+        run: node tests/cloudflare/worker-preview-smoke-test.mjs

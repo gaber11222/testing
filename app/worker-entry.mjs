@@ -8,9 +8,9 @@ const h = rendererModule.helpers;
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
 const SOURCE_BY_KIND = {
-  song: new Set(["itunes", "musicbrainz", "audius"]),
-  album: new Set(["itunes", "upc", "itunes_upc", "musicbrainz"]),
-  artist: new Set(["itunes", "musicbrainz", "audius"]),
+  song: new Set(["itunes", "musicbrainz", "audius", "wikidata"]),
+  album: new Set(["itunes", "upc", "itunes_upc", "musicbrainz", "wikidata"]),
+  artist: new Set(["itunes", "musicbrainz", "audius", "wikidata"]),
 };
 const COOKIE_AGE = 60 * 24 * 60 * 60;
 
@@ -125,6 +125,7 @@ function readRef(kind, rawRef) {
   if (source === "itunes_upc") source = "upc";
   if (!SOURCE_BY_KIND[kind] || !SOURCE_BY_KIND[kind].has(source) || !externalId || externalId.length > 160) return null;
   if (source === "upc" && !/^\d{12,14}$/.test(externalId)) return null;
+  if (source === "wikidata" && !/^Q\d+$/.test(externalId)) return null;
   const storedSource = source === "upc" ? "itunes_upc" : source;
   return {
     kind,
@@ -143,6 +144,11 @@ async function ensureMusicRef(db, parsed) {
   await db.prepare(
     "INSERT OR IGNORE INTO music_refs (ref_key,item_type,source,external_id) VALUES (?,?,?,?)"
   ).bind(parsed.refKey, parsed.kind, parsed.storedSource, parsed.externalId).run();
+}
+
+async function hasMusicRef(db, parsed) {
+  return !!(await db.prepare("SELECT 1 AS found FROM music_refs WHERE ref_key=? LIMIT 1")
+    .bind(parsed.refKey).first());
 }
 
 async function getStats(db) {
@@ -258,12 +264,17 @@ function safeArtwork(url) {
   if (!url) return null;
   try {
     const parsed = new URL(String(url));
-    return parsed.protocol === "https:" ? parsed.toString() : null;
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.hostname.toLowerCase().endsWith(".mzstatic.com")) {
+      parsed.pathname = parsed.pathname
+        .replace(/\/\d{2,4}x\d{2,4}bb(?=\.|$)/i, "/600x600bb")
+        .replace(/\/\d{2,4}x\d{2,4}(-\d+)(?=\.|$)/i, "/600x600$1");
+    }
+    return parsed.toString();
   } catch {
     return null;
   }
 }
-
 function transientMusicItem(kind, source, externalId, raw) {
   if (!raw) return null;
   let title = "";
@@ -298,8 +309,8 @@ function transientMusicItem(kind, source, externalId, raw) {
       : "");
     const release = (raw.releases && raw.releases[0]) || null;
     year = String(raw.date || raw["first-release-date"] || (release && release.date) || "").slice(0, 4);
-    if (kind === "song" && release && release.id) image = "https://coverartarchive.org/release/" + release.id + "/front-250";
-    if (kind === "album" && raw.id) image = "https://coverartarchive.org/release/" + raw.id + "/front-250";
+    if (kind === "song" && release && release.id) image = "https://coverartarchive.org/release/" + release.id + "/front-500";
+    if (kind === "album" && release && release.id) image = "https://coverartarchive.org/release/" + release.id + "/front-500";
     if (kind === "song" && raw.length) duration = Math.round(raw.length / 1000);
     if (kind === "album" && Array.isArray(raw.media)) {
       tracks = raw.media.flatMap((medium, discIndex) => (medium.tracks || []).map((track) => ({
@@ -313,7 +324,7 @@ function transientMusicItem(kind, source, externalId, raw) {
       duration = tracks.reduce((sum, track) => sum + (track.duration || 0), 0);
     }
     sourceUrl = kind === "artist" ? "https://musicbrainz.org/artist/" + externalId
-      : kind === "album" ? "https://musicbrainz.org/release/" + externalId
+      : kind === "album" ? "https://musicbrainz.org/release-group/" + externalId
       : "https://musicbrainz.org/recording/" + externalId;
   } else if (source === "audius") {
     title = kind === "artist" ? (raw.name || raw.handle) : raw.title;
@@ -342,14 +353,85 @@ function transientMusicItem(kind, source, externalId, raw) {
 }
 
 function sourceLabel(source) {
-  return ({ upc: "Apple Music catalogue", itunes: "Apple Music", musicbrainz: "MusicBrainz", audius: "Audius" })[source] || source;
+  return ({ upc: "Apple Music catalogue", itunes: "Apple Music", musicbrainz: "MusicBrainz", audius: "Audius", wikidata: "Wikidata" })[source] || source;
 }
 
-async function fetchDetail(kind, source, externalId) {
+function normalizedProviderDetail(item, kind, identitySource, identityId) {
+  if (!item || !item.title || item.kind !== kind) return null;
+  const storedSource = identitySource === "upc" ? "itunes_upc" : identitySource;
+  return {
+    title: String(item.title), artistName: String(item.artistName || item.sub || ""),
+    artistUrl: item.artistUrl || (item.artistName || item.sub
+      ? "/search?q=" + encodeURIComponent(item.artistName || item.sub) + "&type=artist"
+      : null),
+    image: safeArtwork(item.image),
+    year: item.year || "", duration: Number(item.duration || 0),
+    trackCount: Number(item.trackCount || 0),
+    tracks: Array.isArray(item.tracks) ? item.tracks.map((track) => ({
+      title: track.title || "Untitled track", track_no: track.track_no || track.trackNumber || null,
+      duration: Number(track.duration || (track.trackTimeMillis ? track.trackTimeMillis / 1000 : 0)),
+      url: track.url || null,
+    })) : [],
+    albums: [], songs: [], genres: [], sourceUrl: item.sourceUrl || item.source_url || null,
+    externalId: String(identityId), source: identitySource, kind,
+    metadataSource: item.source || identitySource,
+    metadataVerified: true,
+    refKey: kind + ":" + storedSource + ":" + String(identityId),
+    isrc: item.isrc || null,
+  };
+}
+
+function contextOnlyDetail(kind, source, externalId, context) {
+  if (!context || !context.title) return null;
+  return {
+    title: String(context.title), artistName: String(context.artist || ""),
+    artistUrl: context.artist ? "/search?q=" + encodeURIComponent(context.artist) + "&type=artist" : null,
+    image: null, year: String(context.year || ""), duration: Number(context.duration || 0),
+    trackCount: 0, tracks: [], albums: [], songs: [], genres: [],
+    sourceUrl: source === "musicbrainz" ? (kind === "song" ? "https://musicbrainz.org/recording/" + externalId : kind === "album" ? "https://musicbrainz.org/release-group/" + externalId : "https://musicbrainz.org/artist/" + externalId) : null,
+    externalId: String(externalId), source, kind, metadataSource: source, metadataVerified: false,
+    refKey: kind + ":" + (source === "upc" ? "itunes_upc" : source) + ":" + String(externalId),
+  };
+}
+
+async function fetchDetail(kind, source, externalId, env, context = {}) {
   if (!SOURCE_BY_KIND[kind] || !SOURCE_BY_KIND[kind].has(source)) return null;
   if (source === "upc" && kind !== "album") return null;
-  const raw = await Providers.lookupExternal(source, kind, externalId);
-  return transientMusicItem(kind, source, externalId, raw);
+  let originalError = null;
+  try {
+    const raw = await Providers.lookupExternal(source, kind, externalId);
+    if (source === "wikidata") return normalizedProviderDetail(raw, kind, source, externalId);
+    const item = transientMusicItem(kind, source, externalId, raw);
+    if (item) {
+      if (kind !== "artist") {
+        const artistId = source === "itunes" ? raw?.artistId
+          : source === "audius" ? raw?.user?.id
+          : raw?.["artist-credit"]?.find((entry) => entry.artist)?.artist?.id;
+        if (artistId) {
+          const artistSource = source === "upc" ? "itunes" : source;
+          item.artistUrl = "/catalog/artist/" + artistSource + "/" + encodeURIComponent(artistId) + "?title=" + encodeURIComponent(item.artistName || "");
+        }
+        else if (item.artistName) item.artistUrl = "/search?q=" + encodeURIComponent(item.artistName) + "&type=artist";
+      }
+      return item;
+    }
+  } catch (error) {
+    originalError = error;
+    console.error("FIELDER primary metadata source unavailable", source, error?.message || error);
+  }
+
+  if (source === "musicbrainz") {
+    const linked = await Providers.fallbackByMusicBrainzId(kind, externalId);
+    if (linked && linked.kind === kind) return normalizedProviderDetail(linked, kind, source, externalId);
+  }
+
+  if (context && context.title) {
+    const fallback = await Providers.fallbackDetail(kind, context);
+    if (fallback) return normalizedProviderDetail(fallback, kind, source, externalId);
+    return contextOnlyDetail(kind, source, externalId, context);
+  }
+  if (originalError) throw originalError;
+  return null;
 }
 
 async function decorateCommunityItems(rows, { maxLookups = 0 } = {}) {
@@ -403,6 +485,23 @@ async function handleFetch(request, env) {
   const secure = url.protocol === "https:";
   const token = cookieToken(request);
   const user = await getUser(env.DB, token);
+
+  if (path === "/static/img/empty.svg" || path === "/static/img/empty-artist.svg") {
+    const artist = path.endsWith("empty-artist.svg");
+    const artwork = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FIELDER artwork unavailable">' +
+      '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26343e"/><stop offset="1" stop-color="#11171c"/></linearGradient><radialGradient id="disc"><stop offset="0" stop-color="#354550"/><stop offset="1" stop-color="#19232b"/></radialGradient></defs>' +
+      '<rect width="512" height="512" rx="28" fill="url(#bg)"/>' +
+      (artist ? '<circle cx="256" cy="236" r="190" fill="#1b2831" stroke="#42545f" stroke-width="4"/>' : '<circle cx="256" cy="226" r="150" fill="url(#disc)" stroke="#3b4c58" stroke-width="3"/><circle cx="256" cy="226" r="103" fill="none" stroke="#617482" stroke-opacity=".28" stroke-width="3"/><circle cx="256" cy="226" r="58" fill="none" stroke="#617482" stroke-opacity=".24" stroke-width="3"/><circle cx="256" cy="226" r="13" fill="#11171c" stroke="#778a97" stroke-width="3"/>') +
+      '<g transform="translate(145 126)"><g fill="#04d76f"><ellipse cx="36" cy="132" rx="27" ry="19" transform="rotate(-18 36 132)"/><path d="M56 129V48q0-8 8-8 10 0 20 10 15 14 20 34 2 8-7 11-8 2-11-6-4-10-12-15v55q0 10-9 10-9 0-9-10z"/></g>' +
+      '<g fill="#f6ab1b" transform="translate(72 -12) scale(.86)"><ellipse cx="36" cy="132" rx="27" ry="19" transform="rotate(-18 36 132)"/><path d="M56 129V48q0-8 8-8 10 0 20 10 15 14 20 34 2 8-7 11-8 2-11-6-4-10-12-15v55q0 10-9 10-9 0-9-10z"/></g>' +
+      '<g fill="#24b9ee" transform="translate(140 2) scale(.74)"><ellipse cx="36" cy="132" rx="27" ry="19" transform="rotate(-18 36 132)"/><path d="M56 129V48q0-8 8-8 10 0 20 10 15 14 20 34 2 8-7 11-8 2-11-6-4-10-12-15v55q0 10-9 10-9 0-9-10z"/></g></g>' +
+      '<text x="256" y="430" fill="#edf2f5" font-family="Arial,Helvetica,sans-serif" font-size="36" font-weight="700" letter-spacing="8" text-anchor="middle">FIELDER</text>' +
+      '<text x="256" y="458" fill="#8b9ba8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="600" letter-spacing="3" text-anchor="middle">' + (artist ? 'ARTIST ARTWORK' : 'ARTWORK UNAVAILABLE') + '</text></svg>';
+    return response(artwork, 200, {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=86400",
+    });
+  }
 
   if (path.startsWith("/static/")) {
     const assetUrl = new URL(request.url);
@@ -528,31 +627,46 @@ async function handleFetch(request, env) {
   }
 
   if (path === "/search" && method === "GET") {
-    const q = String(url.searchParams.get("q") || "").trim();
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
     const type = String(url.searchParams.get("type") || "");
     let results = [];
-    let providerUnavailable = false;
+    let providerStatuses = [];
+    let resultState = q.length >= 2 ? "providers_unavailable" : "empty_query";
     if (q.length >= 2) {
       try {
         const types = type && SOURCE_BY_KIND[type] ? [type] : ["song", "album", "artist"];
-        const found = await Providers.searchMusic(q, { types, limit: 48, offset: 0 });
+        const found = await Providers.searchMusicFast(q, { types, limit: 60, offset: 0 });
         results = (found.items || []).map((item) => ({ ...item, image: safeArtwork(item.image) }));
+        providerStatuses = found.providerStatuses || [];
+        resultState = results.length
+          ? (providerStatuses.some((entry) => entry.status === "unavailable") ? "partial" : "results")
+          : "searching";
       } catch (error) {
         console.error("FIELDER search error", error?.message || error);
-        providerUnavailable = true;
+        providerStatuses = [{ source: "all", label: "Search", status: "unavailable", count: 0, message: String(error?.message || "Search unavailable") }];
+        resultState = "providers_unavailable";
       }
     }
-    const resultsByType = ["song", "album", "artist"].map((kind) => ({
-      title: kind.charAt(0).toUpperCase() + kind.slice(1) + "s",
-      items: results.filter((item) => item.kind === kind),
-    }));
+    const fastResultCount = results.filter((item) => {
+      if (type && SOURCE_BY_KIND[type]) return item.kind === type && Providers.score(item, q) >= 160;
+      return item.kind === "song" && Providers.score(item, q) >= 200;
+    }).length;
+    const resultsByType = [
+      { kind: "song", title: "Songs", items: results.filter((item) => item.kind === "song") },
+      { kind: "album", title: "Albums", items: results.filter((item) => item.kind === "album") },
+      { kind: "artist", title: "Artists", items: results.filter((item) => item.kind === "artist") },
+      { kind: "work", title: "Music works (not a specific recording)", items: results.filter((item) => item.kind === "work") },
+      { kind: "archive", title: "Archive references (not verified recordings)", items: results.filter((item) => item.kind === "archive") },
+    ];
     return page("worker-search", {
       title: q ? "Search: " + q : "Search", q, type,
-      results, resultsByType, providerUnavailable,
+      results, resultsByType, providerStatuses, resultState, fastResultCount,
+      progressiveSearch: q.length >= 2,
+      providerUnavailable: resultState === "providers_unavailable",
     }, 200, request, user);
   }
 
-  const detailMatch = path.match(/^\/catalog\/(song|album|artist)\/(itunes|upc|musicbrainz|audius)\/([^/]+)$/);
+  const detailMatch = path.match(/^\/catalog\/(song|album|artist)\/(itunes|upc|musicbrainz|audius|wikidata)\/([^/]+)$/);
   if (detailMatch && method === "GET") {
     const kind = detailMatch[1];
     const source = detailMatch[2];
@@ -560,15 +674,25 @@ async function handleFetch(request, env) {
     if (!SOURCE_BY_KIND[kind].has(source)) {
       return page("error", { title: "Not found", code: 404, message: "This music record is not supported." }, 404, request, user);
     }
+    const context = {
+      title: String(url.searchParams.get("title") || "").trim().slice(0, 180),
+      artist: String(url.searchParams.get("artist") || "").trim().slice(0, 180),
+      year: String(url.searchParams.get("year") || "").slice(0, 4),
+      duration: Number(url.searchParams.get("duration") || 0),
+    };
     let item;
     try {
-      item = await fetchDetail(kind, source, externalId);
+      item = await fetchDetail(kind, source, externalId, env, context);
     } catch (error) {
-      console.error("FIELDER detail lookup error", error?.message || error);
-      return page("error", { title: "Music metadata unavailable", code: 503, message: "This music record is temporarily unavailable. Please try again." }, 503, request, user);
+      console.error("FIELDER detail metadata unavailable after fallbacks", error?.message || error);
+      return page("error", { title: "Music record unavailable", code: 404, message: "The source could not confirm this record right now. Search by title and artist to try the other available providers." }, 404, request, user);
     }
     if (!item) return page("error", { title: "Not found", code: 404, message: "This music record could not be found." }, 404, request, user);
     const db = env.DB;
+    const verifiedRef = canonicalRef(kind, source, externalId);
+    if (user && item.metadataVerified !== false && verifiedRef) {
+      await ensureMusicRef(db, verifiedRef);
+    }
     const summary = await ratingSummary(db, kind, item.refKey);
     const reviews = await reviewsFor(db, item.refKey, user?.id);
     const myRatingRow = user
@@ -587,7 +711,8 @@ async function handleFetch(request, env) {
     const reviewCount = await db.prepare("SELECT COUNT(*) AS n FROM reviews WHERE item_ref=? AND is_private=0").bind(item.refKey).first();
     const lists = await listRowsFor(db, user?.id);
     return page("worker-detail", {
-      title: item.title, kind, source, sourceLabel: sourceLabel(source), item,
+      title: item.title, kind, source, sourceLabel: sourceLabel(item.metadataSource || source), item,
+      metadataVerified: item.metadataVerified !== false,
       summary, reviews, reviewCount: reviewCount?.n || 0,
       myRating: myRatingRow?.rating ?? null, myReview, inWant: !!watch,
       isFavorite: favorite?.current === item.refKey,
@@ -661,7 +786,7 @@ async function handleFetch(request, env) {
     return redirect("/", { "Set-Cookie": clearSessionCookie(secure) });
   }
 
-  const reviewMatch = path.match(/^\/catalog\/(song|album|artist)\/(itunes|upc|musicbrainz|audius)\/([^/]+)\/review$/);
+  const reviewMatch = path.match(/^\/catalog\/(song|album|artist)\/(itunes|upc|musicbrainz|audius|wikidata)\/([^/]+)\/review$/);
   if (reviewMatch && method === "POST") {
     if (!user) return authRedirect(path);
     const kind = reviewMatch[1];
@@ -670,7 +795,7 @@ async function handleFetch(request, env) {
     const parsed = canonicalRef(kind, source, externalId);
     if (!parsed) return response("Invalid music reference.", 400, { "Content-Type": "text/plain; charset=utf-8" });
     const body = await parseBody(request);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     const reviewBody = String(body.body || "").trim().slice(0, 4000);
     if (!reviewBody) return redirect("/catalog/" + kind + "/" + source + "/" + encodeURIComponent(externalId) + "#review-form");
     const isPrivate = body.is_private ? 1 : 0;
@@ -694,7 +819,7 @@ async function handleFetch(request, env) {
     const parsed = readRef(kind, body.item_id || body.item_ref);
     const rating = Math.round((Number(body.rating) || 0) * 2) / 2;
     if (!parsed || rating < 0 || rating > 5) return json({ error: "Invalid rating or music reference" }, 400);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     if (rating === 0) {
       await env.DB.prepare("DELETE FROM ratings WHERE user_id=? AND item_ref=?").bind(user.id, parsed.refKey).run();
       await env.DB.prepare("UPDATE reviews SET rating=NULL WHERE user_id=? AND item_ref=?").bind(user.id, parsed.refKey).run();
@@ -717,7 +842,7 @@ async function handleFetch(request, env) {
     const kind = String(body.item_type || "");
     const parsed = readRef(kind, body.item_id || body.item_ref);
     if (!parsed) return json({ error: "Invalid music reference" }, 400);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     const exists = await env.DB.prepare("SELECT 1 AS found FROM watchlist WHERE user_id=? AND item_ref=?")
       .bind(user.id, parsed.refKey).first();
     if (exists) {
@@ -737,7 +862,7 @@ async function handleFetch(request, env) {
     const kind = String(body.item_type || "");
     const parsed = readRef(kind, body.item_id || body.item_ref);
     if (!parsed) return json({ error: "Invalid music reference" }, 400);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     const column = { song: "favorite_song_ref", album: "favorite_album_ref", artist: "favorite_artist_ref" }[kind];
     const row = await env.DB.prepare("SELECT " + column + " AS current FROM users WHERE id=?").bind(user.id).first();
     const value = row?.current === parsed.refKey ? null : parsed.refKey;
@@ -754,7 +879,7 @@ async function handleFetch(request, env) {
     if (!listId || !parsed) return json({ error: "Invalid list or music reference" }, 400);
     const list = await env.DB.prepare("SELECT id FROM lists WHERE id=? AND user_id=?").bind(listId, user.id).first();
     if (!list) return json({ error: "List not found" }, 404);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     const maxRow = await env.DB.prepare("SELECT MAX(position) AS max_position FROM list_items WHERE list_id=?").bind(listId).first();
     const position = Number(maxRow?.max_position || 0) + 1;
     const result = await env.DB.prepare("INSERT OR IGNORE INTO list_items (list_id,item_type,item_id,item_ref,position) VALUES (?,?,NULL,?,?)")
@@ -829,7 +954,7 @@ async function handleFetch(request, env) {
     if (!parsed || !["song", "album"].includes(kind)) return json({ error: "Invalid music reference" }, 400);
     const listenedOn = String(body.listened_on || new Date().toISOString().slice(0, 10));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(listenedOn)) return json({ error: "Invalid date" }, 400);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     const ratingValue = Number(body.rating || 0);
     const rating = ratingValue >= 0.5 && ratingValue <= 5 ? Math.round(ratingValue * 2) / 2 : null;
     const result = await env.DB.prepare(
@@ -854,16 +979,19 @@ async function handleFetch(request, env) {
     if (q.length < 2) return json({ type: kind, count: 0, items: [] });
     try {
       const found = await Providers.searchMusic(q, { types: [kind], limit, offset });
+      const items = (found.items || []).filter((item) => item.kind === kind);
       return json({
         type: kind,
-        count: found.items?.length || 0,
-        items: (found.items || []).map((item) => ({
+        count: items.length,
+        resultState: found.resultState || (items.length ? "results" : "no_results"),
+        providerStatuses: found.providerStatuses || [],
+        items: items.map((item) => ({
           id: item.kind + ":" + item.source + ":" + item.external_id,
           type: item.kind,
           source: item.source,
           external_id: item.external_id,
           title: item.title,
-          artist: item.sub || "",
+          artist: item.artistName || item.sub || "",
           image: safeArtwork(item.image),
           year: item.year || null,
           url: item.url,
@@ -888,15 +1016,68 @@ async function handleFetch(request, env) {
     const q = String(url.searchParams.get("q") || "").trim();
     if (q.length < 2) return json({ results: [] });
     try {
-      const search = await Providers.searchMusic(q, { limit: 6, offset: 0 });
+      const search = await Providers.searchMusic(q, { limit: 12, offset: 0 });
       return json({
-        results: (search.items || []).slice(0, 6).map((item) => ({
-          type: item.kind, title: item.title, sub: item.sub || "", url: item.url,
+        resultState: search.resultState || (search.items?.length ? "results" : "no_results"),
+        results: (search.items || []).filter((item) => ["song", "album", "artist"].includes(item.kind)).slice(0, 6).map((item) => ({
+          type: item.kind, title: item.title, sub: item.artistName || item.sub || "", url: item.url,
+          source: item.sourceLabel || item.source,
         })),
       });
     } catch {
       return json({ results: [] });
     }
+  }
+
+  if (path === "/api/search/stream" && method === "GET") {
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
+    const requestedType = String(url.searchParams.get("type") || "");
+    const fastCount = Math.max(0, Math.min(100, Number.parseInt(url.searchParams.get("fastCount") || "0", 10) || 0));
+    const types = requestedType && SOURCE_BY_KIND[requestedType]
+      ? [requestedType]
+      : ["song", "album", "artist"];
+    if (q.length < 2) return response("", 204, { "Content-Type": "text/event-stream; charset=utf-8" });
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        const emit = (name, data) => {
+          try {
+            controller.enqueue(encoder.encode("event: " + name + "\ndata: " + JSON.stringify(data) + "\n\n"));
+          } catch (_) {}
+        };
+        (async () => {
+          emit("start", { query: q });
+          try {
+            const result = await Providers.searchMusicAdditional(q, { types, fastCount }, (update) => {
+              emit("provider", {
+                sourceStatus: update.sourceStatus,
+                providerStatuses: update.providerStatuses,
+                items: update.items || [],
+              });
+            });
+            emit("complete", result);
+          } catch (error) {
+            console.error("FIELDER progressive provider search failed", error?.message || error);
+            emit("complete", {
+              items: [], providerStatuses: [{
+                source: "additional", label: "Additional sources", status: "unavailable",
+                count: 0, message: String(error?.message || "Source unavailable").slice(0, 160),
+              }],
+              resultState: "providers_unavailable",
+            });
+          } finally {
+            try { controller.close(); } catch (_) {}
+          }
+        })();
+      },
+    });
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    });
   }
 
   if (path === "/lists/new" && method === "GET") {
