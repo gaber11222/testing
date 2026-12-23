@@ -864,7 +864,7 @@ var require_music_providers = __commonJS({
     var Wikidata = require_wikidata();
     var InternetArchive = require_internet_archive();
     function status(source, rows, error) {
-      const label = source.startsWith("audius_") ? "Audius \u2014 " + ({ tracks: "tracks", artists: "artists" }[source.slice("audius_".length)] || "") : C.sourceLabel(source);
+      const label = source === "apple_title_fallback" ? "Apple \u2014 title-focused search" : source.startsWith("audius_") ? "Audius \u2014 " + ({ tracks: "tracks", artists: "artists" }[source.slice("audius_".length)] || "") : C.sourceLabel(source);
       return {
         source,
         label,
@@ -949,6 +949,22 @@ var require_music_providers = __commonJS({
       return { query: q, items: ranked, providerStatuses, resultState: ranked.length ? failed ? "partial" : "results" : available ? "no_results" : "providers_unavailable" };
     }
     __name(searchMusicFast, "searchMusicFast");
+    function titleFocusedQuery(query) {
+      const raw = String(query || "").trim();
+      const words = raw.split(/\s+/).filter(Boolean);
+      if (words.length < 2) return "";
+      if (C.hasArabic(raw)) {
+        const split2 = Math.ceil(words.length / 2);
+        const candidate2 = words.slice(0, split2).join(" ");
+        return candidate2.length >= 2 ? candidate2 : "";
+      }
+      let split = words.length === 2 ? 1 : Math.floor(words.length / 2);
+      if (words[0].toLowerCase() === "the" && words.length >= 4) split = 2;
+      else if (words.length >= 6) split = 1;
+      const candidate = words.slice(split).join(" ");
+      return candidate.length >= 2 ? candidate : "";
+    }
+    __name(titleFocusedQuery, "titleFocusedQuery");
     async function searchMusicAdditional(query, options = {}, onProvider = () => {
     }) {
       const q = String(query || "").trim().slice(0, 120);
@@ -959,6 +975,12 @@ var require_music_providers = __commonJS({
       const mbKind = all ? "song" : types[0] || "song";
       jobs.push(["musicbrainz", () => MusicBrainz.search(q, mbKind, { limit: 40 })]);
       jobs.push(["wikidata", () => Wikidata.search(q, all ? null : types[0], { limit: 15 })]);
+      if (types.includes("song") && Number(options.fastCount || 0) < 5) {
+        const focused = titleFocusedQuery(q);
+        if (focused && C.fold(focused) !== C.fold(q)) {
+          jobs.push(["apple_title_fallback", () => Apple.searchAll(focused, { limit: 40, country: C.hasArabic(q) ? "eg" : "us" })]);
+        }
+      }
       if (types.includes("song")) jobs.push(["audius_tracks", () => Audius.search(q, "song", { limit: 25 })]);
       if (types.includes("artist")) jobs.push(["audius_artists", () => Audius.search(q, "artist", { limit: 15 })]);
       if (types.includes("song")) jobs.push(["internet_archive", () => InternetArchive.search(q, { limit: 8 })]);
@@ -1052,7 +1074,8 @@ var require_music_providers = __commonJS({
       fallbackByMusicBrainzId,
       providerStatus,
       sourceLabel: C.sourceLabel,
-      fold: C.fold
+      fold: C.fold,
+      titleFocusedQuery
     };
   }
 });
@@ -7132,7 +7155,9 @@ var require_worker_templates_generated = __commonJS({
 
   var params = new URLSearchParams({ q: `);
           __append(JSON.stringify(q).replace(/</g, "\\u003c"));
-          __append(" });\n  ");
+          __append(", fastCount: String(");
+          __append(JSON.stringify(results.length));
+          __append(") });\n  ");
           if (type) {
             ;
             __append("params.set('type', ");
@@ -8399,6 +8424,7 @@ async function handleFetch(request, env) {
   if (path === "/api/search/stream" && method === "GET") {
     const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
     const requestedType = String(url.searchParams.get("type") || "");
+    const fastCount = Math.max(0, Math.min(100, Number.parseInt(url.searchParams.get("fastCount") || "0", 10) || 0));
     const types = requestedType && SOURCE_BY_KIND[requestedType] ? [requestedType] : ["song", "album", "artist"];
     if (q.length < 2) return response("", 204, { "Content-Type": "text/event-stream; charset=utf-8" });
     const encoder = new TextEncoder();
@@ -8413,7 +8439,7 @@ async function handleFetch(request, env) {
         (async () => {
           emit("start", { query: q });
           try {
-            const result = await Providers.searchMusicAdditional(q, { types }, (update) => {
+            const result = await Providers.searchMusicAdditional(q, { types, fastCount }, (update) => {
               emit("provider", {
                 sourceStatus: update.sourceStatus,
                 providerStatuses: update.providerStatuses,
