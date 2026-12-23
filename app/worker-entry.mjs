@@ -260,15 +260,17 @@ function safeArtwork(url) {
   try {
     const parsed = new URL(String(url));
     if (parsed.protocol !== "https:") return null;
-    if (/(^|\\.)mzstatic\\.com$/i.test(parsed.hostname)) {
-      parsed.pathname = parsed.pathname.replace(/\\/\\d{2,4}x\\d{2,4}bb(?=\\.|$)/i, "/600x600bb");
+    if (parsed.hostname.toLowerCase().endsWith(".mzstatic.com")) {
+      parsed.pathname = parsed.pathname
+        .replace("100x100bb", "600x600bb")
+        .replace("60x60bb", "600x600bb")
+        .replace("100x100", "600x600");
     }
     return parsed.toString();
   } catch {
     return null;
   }
 }
-
 function transientMusicItem(kind, source, externalId, raw) {
   if (!raw) return null;
   let title = "";
@@ -303,8 +305,8 @@ function transientMusicItem(kind, source, externalId, raw) {
       : "");
     const release = (raw.releases && raw.releases[0]) || null;
     year = String(raw.date || raw["first-release-date"] || (release && release.date) || "").slice(0, 4);
-    if (kind === "song" && release && release.id) image = "https://coverartarchive.org/release/" + release.id + "/front-250";
-    if (kind === "album" && raw.id) image = "https://coverartarchive.org/release/" + raw.id + "/front-250";
+    if (kind === "song" && release && release.id) image = "https://coverartarchive.org/release/" + release.id + "/front-500";
+    if (kind === "album" && release && release.id) image = "https://coverartarchive.org/release/" + release.id + "/front-500";
     if (kind === "song" && raw.length) duration = Math.round(raw.length / 1000);
     if (kind === "album" && Array.isArray(raw.media)) {
       tracks = raw.media.flatMap((medium, discIndex) => (medium.tracks || []).map((track) => ({
@@ -318,7 +320,7 @@ function transientMusicItem(kind, source, externalId, raw) {
       duration = tracks.reduce((sum, track) => sum + (track.duration || 0), 0);
     }
     sourceUrl = kind === "artist" ? "https://musicbrainz.org/artist/" + externalId
-      : kind === "album" ? "https://musicbrainz.org/release/" + externalId
+      : kind === "album" ? "https://musicbrainz.org/release-group/" + externalId
       : "https://musicbrainz.org/recording/" + externalId;
   } else if (source === "audius") {
     title = kind === "artist" ? (raw.name || raw.handle) : raw.title;
