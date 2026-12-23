@@ -104,7 +104,7 @@ async function searchMusicAdditional(query,options={},onProvider=()=>{}){
   const mbKind=all?'song':(types[0]||'song');
   jobs.push(['musicbrainz',()=>MusicBrainz.search(q,mbKind,{limit:40})]);
   jobs.push(['wikidata',()=>Wikidata.search(q,all?null:types[0],{limit:15})]);
-  if(types.includes('song')&&Number(options.fastCount||0)<2){
+  if(Number(options.fastCount||0)<2){
     const focused=titleFocusedQuery(q);
     if(focused&&C.fold(focused)!==C.fold(q)){
       jobs.push(['apple_title_fallback',()=>types.length===1
