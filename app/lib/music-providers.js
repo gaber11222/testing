@@ -17,7 +17,8 @@ async function searchMusic(query,options={}){
   const types=(options.types?.length?options.types:['song','album','artist']).filter(x=>['song','album','artist'].includes(x));
   const all=types.length>1;
   const jobs=[];
-  for(const kind of types)jobs.push(['apple',()=>Apple.search(q,kind,{limit:40,country:'eg'})]);
+  if(types.length>1)jobs.push(['apple',()=>Apple.searchAll(q,{limit:50,country:'eg'})]);
+  else for(const kind of types)jobs.push(['apple',()=>Apple.search(q,kind,{limit:50,country:'eg'})]);
   // MusicBrainz is rate-limited to one request/second; keep one independent query
   // for the main requested type rather than serially blocking the other providers.
   const mbKind=all?'song':types[0];
