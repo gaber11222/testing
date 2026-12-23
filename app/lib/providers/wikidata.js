@@ -44,9 +44,17 @@ function values(e,p){return (e?.claims?.[p]||[]).map(x=>x?.mainsnak?.datavalue?.
 function qid(v){return v&&typeof v==='object'?v.id:null;}
 function val(v){return v&&typeof v==='object'?v.value||'':'';}
 function descArtist(desc){
-  for(const re of [/\b(?:performed|sung|recorded)\s+by\s+(.+?)(?:[;,]|$)/i,/(?:من أداء|بصوت|غناء)\s+(.+?)(?:[،؛,]|$)/]){
-    const m=String(desc||'').match(re);if(m)return m[1].trim();
-  }return '';
+  const patterns=[
+    /\b(?:performed|sung|recorded)\s+by\s+(.+?)(?:[;,]|$)/i,
+    /\b(?:(?:vocal|audio|music)\s+)?track\s+by\s+(.+?)(?:[;,]|$)/i,
+    /\b(?:recording|song|single|album)\s+by\s+(.+?)(?:[;,]|$)/i,
+    /(?:من أداء|بصوت|غناء|أغنية لـ|مسار لـ)\s+(.+?)(?:[،؛,]|$)/,
+  ];
+  for(const re of patterns){
+    const match=String(desc||'').match(re);
+    if(match)return match[1].trim();
+  }
+  return '';
 }
 function classify(e){
   const cls=values(e,P.INSTANCE).map(qid);
