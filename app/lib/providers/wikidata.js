@@ -88,50 +88,75 @@ function toItem(row,e,performers={}){
 }
 async function searchLang(query,lang,limit){
   const u=new URL('https://www.wikidata.org/w/api.php');
-  for(const [k,v] of Object.entries({action:'wbsearchentities',search:query,language:lang,uselang:lang,format:'json',limit:Math.min(15,limit)}))u.searchParams.set(k,String(v));
+  for(const [k,v] of Object.entries({action:'wbsearchentities',search:query,language:lang,uselang:lang,format:'json',maxlag:'5',limit:Math.min(15,limit)}))u.searchParams.set(k,String(v));
   const d=await wikidataJson(u,{ttl:120000,timeoutMs:6000});
   return d.search||[];
 }
+function searchTerms(query,kind){
+  const raw=String(query||'').trim();
+  if(kind==='artist')return [raw].filter(x=>x.length>=2);
+  const words=raw.split(/\s+/).filter(Boolean);
+  if(words.length<2)return [raw].filter(x=>x.length>=2);
+  let split;
+  if(C.hasArabic(raw))split=Math.ceil(words.length/2);
+  else if(words[0].toLowerCase()==='the'&&words.length>=4)split=2;
+  else if(words.length>=6)split=1;
+  else split=Math.floor(words.length/2);
+  const first=words.slice(0,split).join(' ');
+  const second=words.slice(split).join(' ');
+  const title=C.hasArabic(raw)?first:second;
+  const artist=C.hasArabic(raw)?second:first;
+  return [...new Set([raw,title,artist].filter(x=>x.length>=2))];
+}
+
 async function search(query,kind,{limit=15}={}){
-  const primary=C.hasArabic(query)?'ar':'en',secondary=primary==='ar'?'en':'ar';
-  const words=String(query).trim().split(/\s+/).filter(Boolean);
-  const terms=[String(query).trim()];
-  if(words.length===2)terms.push(words[0],words[1]);
-  else if(words.length>=3){
-    const split=Math.max(1,Math.ceil(words.length/2));
-    terms.push(words.slice(0,split).join(' '),words.slice(split).join(' '));
-  }
+  const primary=C.hasArabic(query)?'ar':'en';
+  const secondary=primary==='ar'?'en':'ar';
+  const terms=searchTerms(query,kind);
   const found=new Map();let unavailable=null;
-  for(const term of [...new Set(terms)].slice(0,3)){
-    try{for(const row of await searchLang(term,primary,limit))found.set(row.id,row);}
-    catch(e){unavailable=e;break;}
+  for(const term of terms.slice(0,3)){
+    try{
+      for(const row of await searchLang(term,primary,limit))found.set(row.id,row);
+    }catch(error){unavailable=error;break;}
   }
   if(found.size<4){
-    try{for(const row of await searchLang(String(query),secondary,limit))found.set(row.id,row);}
-    catch(e){unavailable=unavailable||e;}
+    try{
+      for(const row of await searchLang(String(query),secondary,limit))found.set(row.id,row);
+    }catch(error){unavailable=unavailable||error;}
   }
   if(!found.size&&unavailable)throw unavailable;
-  const rows=[...found.values()].slice(0,20);
+  // wbgetentities accepts up to 50 IDs. Keep title-segment matches instead of
+  // dropping them after the first broad artist+title and artist-only searches.
+  const rows=[...found.values()].slice(0,50);
   if(!rows.length)return [];
-  const ids=rows.map(x=>x.id);
+  const ids=rows.map(row=>row.id);
   const u=new URL('https://www.wikidata.org/w/api.php');
-  for(const [k,v] of Object.entries({action:'wbgetentities',ids:ids.join('|'),props:'labels|descriptions|aliases|claims',languages:'en|ar',format:'json'}))u.searchParams.set(k,v);
-  const d=await wikidataJson(u,{ttl:120000,timeoutMs:6500});
-  const entities=d.entities||{};
-  const performerIds=[...new Set(rows.flatMap(row=>values(entities[row.id]||{},P.PERFORMER).map(qid).filter(Boolean)))].filter(id=>!entities[id]).slice(0,25);
+  for(const [key,value] of Object.entries({
+    action:'wbgetentities',ids:ids.join('|'),
+    props:'labels|descriptions|aliases|claims',languages:'en|ar',
+    format:'json',maxlag:'5'
+  }))u.searchParams.set(key,value);
+  const data=await wikidataJson(u,{ttl:120000,timeoutMs:6500});
+  const entities=data.entities||{};
+  const performerIds=[...new Set(rows.flatMap(row=>
+    values(entities[row.id]||{},P.PERFORMER).map(qid).filter(Boolean)
+  ))].filter(id=>!entities[id]).slice(0,25);
   let performerEntities={};
   if(performerIds.length){
     try{
       const performerUrl=new URL('https://www.wikidata.org/w/api.php');
-      for(const [k,v] of Object.entries({action:'wbgetentities',ids:performerIds.join('|'),props:'labels',languages:'en|ar',format:'json'}))performerUrl.searchParams.set(k,v);
+      for(const [key,value] of Object.entries({
+        action:'wbgetentities',ids:performerIds.join('|'),props:'labels',
+        languages:'en|ar',format:'json',maxlag:'5'
+      }))performerUrl.searchParams.set(key,value);
       const performerData=await wikidataJson(performerUrl,{ttl:120000,timeoutMs:6000});
       performerEntities=performerData.entities||{};
     }catch(error){
-      // Missing performer labels do not turn the recording result into a failure.
       console.warn('Wikidata performer labels unavailable',error?.message||error);
     }
   }
-  return rows.map(r=>toItem(r,entities[r.id]||{},performerEntities)).filter(x=>x&&(!kind||x.kind===kind||(kind==='song'&&x.kind==='work')));
+  return rows.map(row=>toItem(row,entities[row.id]||{},performerEntities))
+    .filter(item=>item&&(!kind||item.kind===kind||(kind==='song'&&item.kind==='work')));
 }
 async function lookup(id){
   const u=new URL('https://www.wikidata.org/w/api.php');
@@ -149,4 +174,4 @@ async function byMusicBrainz(id,kind){
   const entity=await lookup(qid);
   return entity?toItem({id:qid,label:val(entity.labels?.en)||val(entity.labels?.ar)},entity):null;
 }
-module.exports={search,lookup,byMusicBrainz,classify,toItem};
+module.exports={search,lookup,byMusicBrainz,classify,toItem,searchTerms};
