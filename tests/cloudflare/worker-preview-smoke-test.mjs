@@ -208,6 +208,51 @@ async function main() {
   assert.ok(/item-title/.test(beatlesDetail.body), 'Verified Hey Jude detail title missing');
   noAudioPlayback(beatlesDetail.body);
 
+  if (bestBeatles.artistUrl && bestBeatles.artistUrl.startsWith('/catalog/artist/')) {
+    const linkedArtist = await get(bestBeatles.artistUrl, 20000);
+    assert.equal(linkedArtist.status, 200, 'Song artist link must open the resolved artist profile');
+    assert.ok(/item-title/.test(linkedArtist.body), 'Resolved artist profile title missing');
+  }
+
+  // Search for the artist independently, not only through its songs.
+  const artistStream = await fetch(new URL('/api/search/stream?' +
+    new URLSearchParams({ q: 'The Beatles', type: 'artist' }).toString(), base), {
+    headers: { 'Accept': 'text/event-stream', 'User-Agent': 'FIELDER-preview-smoke-test/1.0' },
+    signal: AbortSignal.timeout(30000),
+  });
+  assert.equal(artistStream.status, 200, 'Artist search stream');
+  const artistEvents = await readEventStream(artistStream, 28000);
+  const artistCompletion = artistEvents.find(event => event.event === 'complete').data;
+  const artistItems = new Map();
+  for (const event of artistEvents) {
+    for (const item of (event.data && event.data.items) || []) {
+      if (item && item.kind === 'artist') artistItems.set(item.source + ':' + item.external_id, item);
+    }
+  }
+  for (const item of artistCompletion.items || []) {
+    if (item && item.kind === 'artist') artistItems.set(item.source + ':' + item.external_id, item);
+  }
+  const beatlesArtist = [...artistItems.values()].find(item => fold(item.title) === 'the beatles');
+  const artistProviders = (artistCompletion.providerStatuses || []).map(provider => ({
+    source: provider.source, status: provider.status, count: provider.count, httpStatus: provider.httpStatus,
+  }));
+  console.log('ARTIST SEARCH RESULTS', JSON.stringify({
+    found: Boolean(beatlesArtist),
+    profileUrl: beatlesArtist ? beatlesArtist.url : null,
+    providers: artistProviders,
+  }));
+  const wikidataArtistStatus = (artistCompletion.providerStatuses || []).find(provider => provider.source === 'wikidata');
+  if (wikidataArtistStatus && wikidataArtistStatus.status === 'available') {
+    assert.ok(beatlesArtist, 'Wikidata artist-only search must return The Beatles profile');
+  }
+  const artistProfilePath = beatlesArtist
+    ? beatlesArtist.url
+    : '/catalog/artist/wikidata/Q1299?title=' + encodeURIComponent('The Beatles');
+  const artistProfile = await get(artistProfilePath, 20000);
+  assert.equal(artistProfile.status, 200, 'The Beatles artist profile route must open');
+  assert.ok(/item-title/.test(artistProfile.body), 'Artist profile must render its title');
+  noAudioPlayback(artistProfile.body);
+
   const mbPath = '/catalog/song/musicbrainz/70595637-9310-45f2-a266-58f8de4874a7?' +
     new URLSearchParams({ title: 'Creep', artist: 'Radiohead' }).toString();
   const mbDetail = await get(mbPath, 20000);
