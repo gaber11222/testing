@@ -16,38 +16,41 @@
       </form>
     </div>
 
-    <% if (q && resultState === 'partial') { %>
-      <div class="panel" style="margin-bottom:18px">
-        <strong>Partial results</strong>
-        <div class="small muted">Some music sources are temporarily unavailable. Results from responding sources are shown below.</div>
-        <div class="flex wrap" style="gap:8px;margin-top:9px">
-          <% providerStatuses.filter(function (p) { return p.status === 'unavailable'; }).forEach(function (p) { %>
-            <span class="pill orange"><%= p.label %>: unavailable<%= p.httpStatus ? ' (' + p.httpStatus + ')' : '' %></span>
-          <% }); %>
-        </div>
-      </div>
-    <% } else if (q && resultState === 'providers_unavailable') { %>
-      <div class="form-error">Search sources are temporarily unavailable. Please try again in a little while.</div>
-    <% } else if (q && resultState === 'no_results') { %>
-      <div class="empty"><strong>No reliable matches found</strong>Try the title alone, the artist name, or an alternative spelling.</div>
-    <% } %>
+    <div id="search-progress" class="small muted" style="margin:0 0 12px" aria-live="polite">
+      <% if (q && resultState !== 'no_results' && resultState !== 'providers_unavailable') { %>
+        <% if (progressiveSearch) { %>Fast results are shown first. Checking additional sources…<% } %>
+      <% } %>
+    </div>
 
-    <% if (providerStatuses && providerStatuses.length) { %>
-      <div class="small muted" style="margin-bottom:18px">
+    <div id="search-source-status" class="small muted" style="margin-bottom:18px" aria-live="polite">
+      <% if (providerStatuses && providerStatuses.length) { %>
         Sources checked:
         <% providerStatuses.forEach(function (p, index) { %>
-          <span title="<%= p.message || '' %>"><%= p.label %> — <%= p.status === 'unavailable' ? 'temporarily unavailable' : p.status === 'no_results' ? 'no matches' : p.count + ' matches' %></span><%= index < providerStatuses.length - 1 ? ' · ' : '' %>
+          <span data-provider="<%= p.source %>" title="<%= p.message || '' %>"><%= p.label %> — <%= p.status === 'unavailable' ? 'temporarily unavailable' : p.status === 'no_results' ? 'no matches' : p.count + ' matches' %></span><%= index < providerStatuses.length - 1 ? ' · ' : '' %>
         <% }); %>
-      </div>
-    <% } %>
+      <% } %>
+    </div>
+
+    <div id="search-state" aria-live="polite">
+      <% if (q && resultState === 'providers_unavailable') { %>
+        <div class="form-error">Search sources are temporarily unavailable. Please try again in a little while.</div>
+      <% } else if (q && resultState === 'no_results') { %>
+        <div class="empty"><strong>No reliable matches found</strong>Try the title alone, the artist name, or an alternative spelling.</div>
+      <% } else if (q && resultState === 'partial') { %>
+        <div class="small muted">Some sources are temporarily unavailable. Results from responding sources are shown below.</div>
+      <% } %>
+    </div>
 
     <% resultsByType.forEach(function (group) { %>
-      <% if (group.items.length) { %>
-        <div class="section-head"><h2><%= group.title %></h2></div>
+      <section data-search-group="<%= group.kind %>">
+        <div class="section-head" data-group-heading style="<%= group.items.length ? '' : 'display:none' %>"><h2><%= group.title %></h2></div>
         <% if (group.kind === 'work' || group.kind === 'archive') { %>
-          <div class="grid cols-3">
+          <div class="grid cols-3" data-group-grid="<%= group.kind %>" style="<%= group.items.length ? '' : 'display:none' %>">
             <% group.items.forEach(function (item) { %>
-              <article class="panel card">
+              <article class="panel card" data-result-card
+                data-kind="<%= item.kind %>" data-source="<%= item.source %>"
+                data-external-id="<%= item.external_id %>" data-title="<%= item.title %>"
+                data-artist="<%= item.artistName || '' %>" data-score="<%= item.score || 0 %>">
                 <div class="card-meta">
                   <span class="pill"><%= item.sourceLabel || item.source %></span>
                   <span class="card-title" style="display:block;margin-top:8px"><a href="<%= item.url %>" target="_blank" rel="noopener"><%= item.title %></a></span>
@@ -63,11 +66,18 @@
             <% }); %>
           </div>
         <% } else { %>
-          <div class="grid cols-6">
+          <div class="grid cols-6" data-group-grid="<%= group.kind %>" style="<%= group.items.length ? '' : 'display:none' %>">
             <% group.items.forEach(function (item) { %>
-              <article class="card">
+              <article class="card" data-result-card
+                data-kind="<%= item.kind %>" data-source="<%= item.source %>"
+                data-external-id="<%= item.external_id %>" data-title="<%= item.title %>"
+                data-artist="<%= item.artistName || '' %>" data-year="<%= item.year || '' %>"
+                data-duration="<%= item.duration || '' %>" data-isrc="<%= item.isrc || '' %>"
+                data-mbid="<%= item.musicbrainzId || '' %>"
+                data-variants="<%= (item.variants || []).join('|') %>"
+                data-score="<%= item.score || 0 %>">
                 <a class="poster <%= item.kind === 'artist' ? 'round' : '' %>" href="<%= item.url %>">
-                  <img loading="lazy" decoding="async" src="<%= item.image || (item.kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" onerror="this.onerror=null;this.src='<%= item.kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg' %>'" alt="<%= item.title %>">
+                  <img loading="lazy" decoding="async" src="<%= item.image || (item.kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt="<%= item.title %>">
                 </a>
                 <div class="card-meta">
                   <span class="card-title"><a href="<%= item.url %>"><%= item.title %></a></span>
@@ -80,7 +90,7 @@
                   <% } %>
                   <% if (item.kind === 'song' && item.duration) { %><div class="card-sub"><%= h.durationText(item.duration) %></div><% } %>
                   <% if (item.kind === 'album') { %><div class="card-sub"><%= item.year || '' %></div><% } %>
-                  <div class="small muted" style="margin-top:5px">
+                  <div class="small muted" style="margin-top:5px" data-source-label>
                     <%= (item.sources && item.sources.length ? item.sources.join(' · ') : item.sourceLabel || item.source) %>
                     <% if (item.variants && item.variants.length) { %> · <%= item.variants.join(', ') %><% } %>
                   </div>
@@ -89,8 +99,280 @@
             <% }); %>
           </div>
         <% } %>
-      <% } %>
+      </section>
     <% }); %>
   </div>
 </div>
+
+<% if (progressiveSearch && q) { %>
+<script>
+(function () {
+  var progress = document.getElementById('search-progress');
+  var statusBox = document.getElementById('search-source-status');
+  var stateBox = document.getElementById('search-state');
+  if (!window.EventSource) {
+    if (progress) progress.textContent = 'Additional providers could not stream in this browser. The first results are still available.';
+    return;
+  }
+
+  function fold(value) {
+    return String(value || '').normalize('NFKD')
+      .replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '')
+      .replace(/[أإآٱ]/g, 'ا').replace(/[ىی]/g, 'ي').replace(/[ؤ]/g, 'و')
+      .replace(/[ئ]/g, 'ي').replace(/[ة]/g, 'ه')
+      .toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+  }
+
+  function tags(value) {
+    var s = fold(value);
+    return ['live','remix','cover','mashup','acoustic','demo','instrumental','radio-edit','remaster','karaoke']
+      .filter(function (tag) {
+        var re = {
+          live: /\blive\b|مباشر|حيه?/,
+          remix: /\bremix(?:ed)?\b|ريمكس|ريميكس/,
+          cover: /\bcover\b/, mashup: /\bmash[ -]?up\b/,
+          acoustic: /\bacoustic\b/, demo: /\bdemo\b/,
+          instrumental: /\binstrumental\b/, 'radio-edit': /\bradio edit\b/,
+          remaster: /\bremaster(?:ed)?\b/, karaoke: /\bkaraoke\b/
+        }[tag];
+        return re.test(s);
+      }).sort().join('|');
+  }
+
+  function sameRecording(a, b) {
+    if (a.kind !== 'song' || b.kind !== 'song') return false;
+    if (a.isrc && b.isrc && a.isrc === b.isrc) return true;
+    if (a.musicbrainzId && b.source === 'musicbrainz' && a.musicbrainzId === b.external_id) return true;
+    if (b.musicbrainzId && a.source === 'musicbrainz' && b.musicbrainzId === a.external_id) return true;
+    return fold(a.title) === fold(b.title) && fold(a.artistName) === fold(b.artistName) &&
+      tags(a.title) === tags(b.title) && a.duration && b.duration && Math.abs(Number(a.duration) - Number(b.duration)) <= 2;
+  }
+
+  function sameAlbum(a, b) {
+    if (a.kind !== 'album' || b.kind !== 'album') return false;
+    if (a.musicbrainzId && b.source === 'musicbrainz' && a.musicbrainzId === b.external_id) return true;
+    if (b.musicbrainzId && a.source === 'musicbrainz' && b.musicbrainzId === a.external_id) return true;
+    return fold(a.title) === fold(b.title) && fold(a.artistName) === fold(b.artistName) &&
+      a.year && b.year && String(a.year).slice(0, 4) === String(b.year).slice(0, 4);
+  }
+
+  function sameArtist(a, b) {
+    if (a.kind !== 'artist' || b.kind !== 'artist') return false;
+    if (a.musicbrainzId && b.source === 'musicbrainz' && a.musicbrainzId === b.external_id) return true;
+    if (b.musicbrainzId && a.source === 'musicbrainz' && b.musicbrainzId === a.external_id) return true;
+    return false;
+  }
+
+  function fromCard(card) {
+    return {
+      kind: card.dataset.kind, source: card.dataset.source, external_id: card.dataset.externalId,
+      title: card.dataset.title, artistName: card.dataset.artist || '',
+      year: card.dataset.year || '', duration: Number(card.dataset.duration || 0),
+      isrc: card.dataset.isrc || '', musicbrainzId: card.dataset.mbid || '',
+      variants: card.dataset.variants || '', score: Number(card.dataset.score || 0)
+    };
+  }
+
+  function statusText(s) {
+    if (s.status === 'unavailable') return s.label + ': temporarily unavailable' + (s.httpStatus ? ' (' + s.httpStatus + ')' : '');
+    if (s.status === 'no_results') return s.label + ': no matches';
+    return s.label + ': ' + s.count + ' matches';
+  }
+
+  function updateStatus(s) {
+    if (!statusBox || !s) return;
+    var span = statusBox.querySelector('[data-provider="' + CSS.escape(s.source) + '"]');
+    if (!span) {
+      span = document.createElement('span');
+      span.dataset.provider = s.source;
+      var prefix = statusBox.textContent.trim() ? ' · ' : 'Sources checked: ';
+      statusBox.appendChild(document.createTextNode(prefix));
+      statusBox.appendChild(span);
+    }
+    span.textContent = statusText(s);
+    span.title = s.message || '';
+  }
+
+  function safeHref(value) {
+    try {
+      var url = new URL(String(value || ''), window.location.origin);
+      if (url.origin !== window.location.origin && url.protocol !== 'https:') return '#';
+      if (url.protocol !== 'https:' && url.origin !== window.location.origin) return '#';
+      return url.href;
+    } catch (_) { return '#'; }
+  }
+
+  function createCard(item) {
+    var workLike = item.kind === 'work' || item.kind === 'archive';
+    var card = document.createElement(workLike ? 'article' : 'article');
+    card.className = workLike ? 'panel card' : 'card';
+    card.dataset.resultCard = '';
+    card.dataset.kind = item.kind || '';
+    card.dataset.source = item.source || '';
+    card.dataset.externalId = item.external_id || '';
+    card.dataset.title = item.title || '';
+    card.dataset.artist = item.artistName || item.sub || '';
+    card.dataset.year = item.year || '';
+    card.dataset.duration = item.duration || '';
+    card.dataset.isrc = item.isrc || '';
+    card.dataset.mbid = item.musicbrainzId || '';
+    card.dataset.variants = (item.variants || []).join('|');
+    card.dataset.score = item.score || 0;
+
+    var meta = document.createElement('div');
+    meta.className = 'card-meta';
+    var source = document.createElement('span');
+    source.className = 'pill';
+    source.textContent = item.sourceLabel || item.source || '';
+    meta.appendChild(source);
+
+    var link = document.createElement('a');
+    link.href = safeHref(item.url || item.sourceUrl);
+    link.textContent = item.title || 'Untitled';
+    if (workLike) {
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.style.display = 'block';
+      link.style.marginTop = '8px';
+    }
+    if (!workLike) {
+      var posterLink = document.createElement('a');
+      posterLink.className = 'poster' + (item.kind === 'artist' ? ' round' : '');
+      posterLink.href = link.href;
+      var img = document.createElement('img');
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.alt = item.title || '';
+      img.src = safeHref(item.image || (item.kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg'));
+      img.onerror = function () {
+        this.onerror = null;
+        this.src = item.kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg';
+      };
+      posterLink.appendChild(img);
+      card.appendChild(posterLink);
+    }
+
+    var title = document.createElement('span');
+    title.className = 'card-title';
+    if (workLike) {
+      title.appendChild(link);
+    } else {
+      var titleLink = link.cloneNode(true);
+      title.appendChild(titleLink);
+    }
+    meta.appendChild(title);
+
+    var artist = item.artistName || item.sub || '';
+    if (artist) {
+      var artistLine = document.createElement('div');
+      artistLine.className = 'card-sub';
+      if (!workLike && item.artistUrl) {
+        var artistLink = document.createElement('a');
+        artistLink.href = safeHref(item.artistUrl);
+        artistLink.textContent = artist;
+        artistLine.appendChild(artistLink);
+      } else {
+        artistLine.textContent = artist;
+      }
+      meta.appendChild(artistLine);
+    }
+
+    if (item.kind === 'work' || item.kind === 'archive') {
+      var note = document.createElement('div');
+      note.className = 'small muted';
+      note.textContent = item.kind === 'work'
+        ? 'Music work — this does not identify one specific recording.'
+        : (item.archiveType || 'Archive reference') + ' — archival metadata only; not verified as an official recording.';
+      meta.appendChild(note);
+    } else if (item.year) {
+      var year = document.createElement('div');
+      year.className = 'card-sub';
+      year.textContent = item.year;
+      meta.appendChild(year);
+    }
+    var sourceLine = document.createElement('div');
+    sourceLine.className = 'small muted';
+    sourceLine.style.marginTop = '5px';
+    sourceLine.dataset.sourceLabel = '';
+    sourceLine.textContent = (item.sources && item.sources.length ? item.sources.join(' · ') : item.sourceLabel || item.source || '') +
+      ((item.variants && item.variants.length) ? ' · ' + item.variants.join(', ') : '');
+    meta.appendChild(sourceLine);
+    card.appendChild(meta);
+    return card;
+  }
+
+  function appendItem(item) {
+    if (!item || !item.kind) return;
+    var grid = document.querySelector('[data-group-grid="' + CSS.escape(item.kind) + '"]');
+    if (!grid) return;
+    var cards = Array.prototype.slice.call(grid.querySelectorAll('[data-result-card]'));
+    for (var i = 0; i < cards.length; i++) {
+      var current = fromCard(cards[i]);
+      if (item.kind === 'work' || item.kind === 'archive') {
+        if (current.source === item.source && current.external_id === item.external_id) return;
+        continue;
+      }
+      if (current.source === item.source && current.external_id === item.external_id) return;
+      if (sameRecording(current, item) || sameAlbum(current, item) || sameArtist(current, item)) {
+        var line = cards[i].querySelector('[data-source-label]');
+        var labels = (line ? line.textContent : current.source).split(' · ').map(function (x) { return x.trim(); });
+        var extra = item.sourceLabel || item.source;
+        if (extra && labels.indexOf(extra) === -1 && line) line.textContent += ' · ' + extra;
+        return;
+      }
+    }
+    var card = createCard(item);
+    grid.appendChild(card);
+    var group = grid.closest('[data-search-group]');
+    var heading = group && group.querySelector('[data-group-heading]');
+    if (heading) heading.style.display = '';
+    grid.style.display = '';
+    var all = Array.prototype.slice.call(grid.querySelectorAll('[data-result-card]'));
+    all.sort(function (a, b) { return Number(b.dataset.score || 0) - Number(a.dataset.score || 0); });
+    all.forEach(function (node) { grid.appendChild(node); });
+  }
+
+  var params = new URLSearchParams({ q: <%- JSON.stringify(q) %> });
+  <% if (type) { %>params.set('type', <%- JSON.stringify(type) %>);<% } %>
+  progress.textContent = 'Searching additional sources…';
+  stateBox.textContent = '';
+  var stream = new EventSource('/api/search/stream?' + params.toString());
+  var finished = false;
+
+  stream.addEventListener('provider', function (event) {
+    var data;
+    try { data = JSON.parse(event.data); } catch (_) { return; }
+    (data.providerStatuses || []).forEach(updateStatus);
+    (data.items || []).forEach(appendItem);
+    if (data.sourceStatus) {
+      progress.textContent = data.sourceStatus.status === 'unavailable'
+        ? data.sourceStatus.label + ' is temporarily unavailable. Other providers are still being checked…'
+        : 'Added results from ' + data.sourceStatus.label + '. Checking remaining sources…';
+    }
+  });
+
+  stream.addEventListener('complete', function (event) {
+    finished = true;
+    var data;
+    try { data = JSON.parse(event.data); } catch (_) { data = {}; }
+    (data.providerStatuses || []).forEach(updateStatus);
+    progress.textContent = data.resultState === 'partial'
+      ? 'Search completed with partial provider availability.'
+      : data.resultState === 'providers_unavailable'
+        ? 'Additional sources are temporarily unavailable. The results above are still usable.'
+        : 'Search complete.';
+    if (data.resultState === 'no_results' && !document.querySelector('[data-result-card]')) {
+      stateBox.textContent = 'No reliable matches found. Try another spelling or search for the artist and title separately.';
+    }
+    stream.close();
+  });
+
+  stream.onerror = function () {
+    if (finished) return;
+    stream.close();
+    progress.textContent = 'Additional provider search could not connect. The initial results above remain available.';
+  };
+})();
+</script>
+<% } %>
 <%- include('partials/footer') %>
