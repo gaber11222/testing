@@ -612,7 +612,9 @@ async function handleFetch(request, env) {
         const found = await Providers.searchMusicFast(q, { types, limit: 60, offset: 0 });
         results = (found.items || []).map((item) => ({ ...item, image: safeArtwork(item.image) }));
         providerStatuses = found.providerStatuses || [];
-        resultState = found.resultState || (results.length ? "results" : "no_results");
+        resultState = results.length
+          ? (providerStatuses.some((entry) => entry.status === "unavailable") ? "partial" : "results")
+          : "searching";
       } catch (error) {
         console.error("FIELDER search error", error?.message || error);
         providerStatuses = [{ source: "all", label: "Search", status: "unavailable", count: 0, message: String(error?.message || "Search unavailable") }];
@@ -629,6 +631,7 @@ async function handleFetch(request, env) {
     return page("worker-search", {
       title: q ? "Search: " + q : "Search", q, type,
       results, resultsByType, providerStatuses, resultState,
+      progressiveSearch: q.length >= 2,
       providerUnavailable: resultState === "providers_unavailable",
     }, 200, request, user);
   }
