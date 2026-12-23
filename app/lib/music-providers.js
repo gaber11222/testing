@@ -107,7 +107,9 @@ async function searchMusicAdditional(query,options={},onProvider=()=>{}){
   if(types.includes('song')&&Number(options.fastCount||0)<5){
     const focused=titleFocusedQuery(q);
     if(focused&&C.fold(focused)!==C.fold(q)){
-      jobs.push(['apple_title_fallback',()=>Apple.searchAll(focused,{limit:40,country:C.hasArabic(q)?'eg':'us'})]);
+      jobs.push(['apple_title_fallback',()=>types.length===1
+        ? Apple.search(focused,types[0],{limit:40,country:C.hasArabic(q)?'eg':'us'})
+        : Apple.searchAll(focused,{limit:40,country:C.hasArabic(q)?'eg':'us'})]);
     }
   }
   if(types.includes('song'))jobs.push(['audius_tracks',()=>Audius.search(q,'song',{limit:25})]);
