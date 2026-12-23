@@ -107,7 +107,9 @@ function searchTerms(query,kind){
   const title=C.hasArabic(raw)?first:second;
   const artist=C.hasArabic(raw)?second:first;
   const normalizedTitle=C.fold(title);
-  return [...new Set([raw,title,normalizedTitle,artist].filter(x=>x.length>=2))].slice(0,3);
+  const normalizationChangesLetters=title.toLocaleLowerCase()!==normalizedTitle;
+  const third=normalizationChangesLetters?normalizedTitle:artist;
+  return [...new Set([raw,title,third].filter(x=>x.length>=2))].slice(0,3);
 }
 
 async function search(query,kind,{limit=15}={}){
