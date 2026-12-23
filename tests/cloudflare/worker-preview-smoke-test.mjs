@@ -107,9 +107,9 @@ async function main() {
   assert.ok(song, 'No clickable song result was returned by the combined live providers');
 
   const fold = (value) => String(value || '').normalize('NFKD')
-    .replace(/[\\u0300-\\u036f\\u064b-\\u065f\\u0670\\u0640]/g, '')
+    .replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '')
     .replace(/[أإآٱ]/g, 'ا').replace(/[ىی]/g, 'ي').replace(/[ة]/g, 'ه')
-    .toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
   const exactBeatlesRecording = results.find((item) =>
     item.kind === 'song' &&
     fold(item.title) === 'hey jude' &&
