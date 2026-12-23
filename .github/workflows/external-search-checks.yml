@@ -12,6 +12,10 @@ name: Verify FIELDER external search
       - '.github/workflows/external-search-checks.yml'
   workflow_dispatch:
 
+concurrency:
+  group: fielder-external-search-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
