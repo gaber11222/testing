@@ -1,8 +1,8 @@
 'use strict';
 
-const memory = new Map();
-const CACHE_LIMIT = 200;
-const DEFAULT_TTL = 180000;
+// Coalesce identical in-flight requests for the current operation only.
+// No search response is retained between requests or written to persistent storage.
+const inflight = new Map();
 
 function fold(value) {
   return String(value || '')
@@ -63,40 +63,34 @@ function sourceLabel(source) {
 }
 
 async function fetchJson(url, options={}) {
-  const ttl=options.ttl ?? DEFAULT_TTL;
   const key=String(url);
-  const hit=memory.get(key);
-  if(hit && hit.until>Date.now()) return hit.value;
-  if(hit) memory.delete(key);
-
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),options.timeoutMs ?? 7000);
-  let response;
-  try {
-    response=await fetch(key,{
-      headers:{
-        Accept:options.accept || 'application/json',
-        'User-Agent':'FIELDER/1.0 (+https://github.com/gaber11222/testing)',
-        ...(options.headers || {}),
-      },
-      signal:controller.signal,
-    });
-  } catch(error) {
-    const e=new Error(error?.name==='AbortError'?'Request timed out':(error?.message || 'Network error'));
-    e.code=error?.name==='AbortError'?'TIMEOUT':'NETWORK';
-    throw e;
-  } finally { clearTimeout(timer); }
-
-  if(!response.ok){
-    const e=new Error('HTTP '+response.status);
-    e.status=response.status;
-    e.retryAfter=response.headers.get('Retry-After');
-    throw e;
-  }
-  const value=await response.json();
-  memory.set(key,{value,until:Date.now()+ttl});
-  while(memory.size>CACHE_LIMIT)memory.delete(memory.keys().next().value);
-  return value;
+  if(inflight.has(key)) return inflight.get(key);
+  const pending=(async()=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),options.timeoutMs ?? 7000);
+    let response;
+    try{
+      response=await fetch(key,{
+        headers:{
+          Accept:options.accept || 'application/json',
+          'User-Agent':'FIELDER/1.0 (+https://github.com/gaber11222/testing)',
+          ...(options.headers || {}),
+        },
+        signal:controller.signal,
+      });
+    }catch(error){
+      const e=new Error(error?.name==='AbortError'?'Request timed out':(error?.message || 'Network error'));
+      e.code=error?.name==='AbortError'?'TIMEOUT':'NETWORK';
+      throw e;
+    }finally{clearTimeout(timer);}
+    if(!response.ok){
+      const e=new Error('HTTP '+response.status);e.status=response.status;
+      e.retryAfter=response.headers.get('Retry-After');throw e;
+    }
+    return response.json();
+  })();
+  inflight.set(key,pending);
+  try{return await pending;}finally{inflight.delete(key);}
 }
 
 function artwork(url) {
