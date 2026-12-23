@@ -1,0 +1,44 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const C = require('../app/lib/providers/common');
+
+function item(kind, source, id, title, artistName, extra = {}) {
+  return C.makeItem(kind, source, id, title, artistName, extra);
+}
+
+assert.equal(C.fold('أَنْتَ عُمْرِي'), C.fold('انت عمري'), 'Arabic hamza and diacritics normalize');
+assert.equal(C.fold('إنت عمري'), C.fold('انت عمري'), 'alef variants normalize');
+assert.equal(C.fold('Wégz'), C.fold('Wegz'), 'Latin accents normalize');
+assert.ok(C.variantTags('Where Did You Sleep Last Night (Live)').includes('live'));
+assert.ok(C.variantTags('One More Time (Daft Punk Remix)').includes('remix'));
+assert.ok(C.variantTags('Hey Jude — Cover').includes('cover'));
+
+const query = 'The Beatles Hey Jude';
+const original = item('song', 'itunes', '100', 'Hey Jude', 'The Beatles', { duration: 431 });
+const cover = item('song', 'audius', '200', 'Hey Jude (Cover)', 'Unknown DJ', { duration: 430 });
+assert.ok(C.score(original, query) > C.score(cover, query), 'the matching artist/title ranks above a cover');
+
+const wegzQuery = 'البخت ويجز';
+const wegzOriginal = item('song', 'itunes', '300', 'البخت', 'Wegz', { duration: 211 });
+const mashup = item('song', 'audius', '400', 'البخت Wegz Mashup', 'DJ Example', { duration: 210 });
+assert.ok(C.score(wegzOriginal, wegzQuery) > C.score(mashup, wegzQuery), 'the artist credit ranks the original above a mashup');
+
+const daftQuery = 'Daft Punk One More Time';
+const daftOriginal = item('song', 'itunes', '500', 'One More Time', 'Daft Punk', { duration: 320 });
+const daftRemix = item('song', 'audius', '501', 'One More Time (Remix)', 'Daft Punk', { duration: 321 });
+assert.ok(C.score(daftOriginal, daftQuery) > C.score(daftRemix, daftQuery), 'unrequested remix is demoted');
+
+const duplicateA = item('song', 'itunes', '601', 'Creep', 'Radiohead', { duration: 238, isrc: 'GBAYE9400052' });
+const duplicateB = item('song', 'musicbrainz', 'mbid-601', 'Creep', 'Radiohead', { duration: 239, isrc: 'GBAYE9400052' });
+const separateLive = item('song', 'musicbrainz', 'mbid-602', 'Creep (Live)', 'Radiohead', { duration: 240 });
+const merged = C.merge([duplicateA, duplicateB, separateLive], 'Radiohead Creep');
+assert.equal(merged.filter((x) => x.kind === 'song').length, 2, 'exact cross-provider duplicate merges while live remains separate');
+assert.equal(merged.find((x) => x.title === 'Creep').sources.length, 2, 'merged duplicate keeps both source labels');
+
+const artistOne = item('artist', 'itunes', 'artist-1', 'Phoenix', '');
+const artistTwo = item('artist', 'audius', 'artist-2', 'Phoenix', '');
+const artists = C.merge([artistOne, artistTwo], 'Phoenix');
+assert.equal(artists.length, 2, 'same artist name alone is not enough to merge artists');
+
+console.log('External search tests passed: Arabic folding, variants, ranking, duplicate rules, artist identity.');
