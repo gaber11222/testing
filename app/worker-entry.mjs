@@ -8,9 +8,9 @@ const h = rendererModule.helpers;
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
 const SOURCE_BY_KIND = {
-  song: new Set(["itunes", "musicbrainz", "audius"]),
-  album: new Set(["itunes", "upc", "itunes_upc", "musicbrainz"]),
-  artist: new Set(["itunes", "musicbrainz", "audius"]),
+  song: new Set(["itunes", "musicbrainz", "audius", "wikidata"]),
+  album: new Set(["itunes", "upc", "itunes_upc", "musicbrainz", "wikidata"]),
+  artist: new Set(["itunes", "musicbrainz", "audius", "wikidata"]),
 };
 const COOKIE_AGE = 60 * 24 * 60 * 60;
 
@@ -125,6 +125,7 @@ function readRef(kind, rawRef) {
   if (source === "itunes_upc") source = "upc";
   if (!SOURCE_BY_KIND[kind] || !SOURCE_BY_KIND[kind].has(source) || !externalId || externalId.length > 160) return null;
   if (source === "upc" && !/^\d{12,14}$/.test(externalId)) return null;
+  if (source === "wikidata" && !/^Q\d+$/.test(externalId)) return null;
   const storedSource = source === "upc" ? "itunes_upc" : source;
   return {
     kind,
@@ -258,7 +259,11 @@ function safeArtwork(url) {
   if (!url) return null;
   try {
     const parsed = new URL(String(url));
-    return parsed.protocol === "https:" ? parsed.toString() : null;
+    if (parsed.protocol !== "https:") return null;
+    if (/(^|\\.)mzstatic\\.com$/i.test(parsed.hostname)) {
+      parsed.pathname = parsed.pathname.replace(/\\/\\d{2,4}x\\d{2,4}bb(?=\\.|$)/i, "/600x600bb");
+    }
+    return parsed.toString();
   } catch {
     return null;
   }
@@ -345,11 +350,74 @@ function sourceLabel(source) {
   return ({ upc: "Apple Music catalogue", itunes: "Apple Music", musicbrainz: "MusicBrainz", audius: "Audius" })[source] || source;
 }
 
-async function fetchDetail(kind, source, externalId) {
+function normalizedProviderDetail(item, kind, identitySource, identityId) {
+  if (!item || !item.title || item.kind !== kind) return null;
+  const storedSource = identitySource === "upc" ? "itunes_upc" : identitySource;
+  return {
+    title: String(item.title), artistName: String(item.artistName || item.sub || ""),
+    artistUrl: item.artistUrl || null, image: safeArtwork(item.image),
+    year: item.year || "", duration: Number(item.duration || 0),
+    trackCount: Number(item.trackCount || 0),
+    tracks: Array.isArray(item.tracks) ? item.tracks.map((track) => ({
+      title: track.title || "Untitled track", track_no: track.track_no || track.trackNumber || null,
+      duration: Number(track.duration || (track.trackTimeMillis ? track.trackTimeMillis / 1000 : 0)),
+      url: track.url || null,
+    })) : [],
+    albums: [], songs: [], genres: [], sourceUrl: item.sourceUrl || item.source_url || null,
+    externalId: String(identityId), source: identitySource, kind,
+    metadataSource: item.source || identitySource,
+    refKey: kind + ":" + storedSource + ":" + String(identityId),
+    isrc: item.isrc || null,
+  };
+}
+
+function contextOnlyDetail(kind, source, externalId, context) {
+  if (!context || !context.title) return null;
+  return {
+    title: String(context.title), artistName: String(context.artist || ""), artistUrl: null,
+    image: null, year: String(context.year || ""), duration: Number(context.duration || 0),
+    trackCount: 0, tracks: [], albums: [], songs: [], genres: [],
+    sourceUrl: source === "musicbrainz" ? (kind === "song" ? "https://musicbrainz.org/recording/" + externalId : kind === "album" ? "https://musicbrainz.org/release-group/" + externalId : "https://musicbrainz.org/artist/" + externalId) : null,
+    externalId: String(externalId), source, kind, metadataSource: source,
+    refKey: kind + ":" + (source === "upc" ? "itunes_upc" : source) + ":" + String(externalId),
+  };
+}
+
+async function fetchDetail(kind, source, externalId, env, context = {}) {
   if (!SOURCE_BY_KIND[kind] || !SOURCE_BY_KIND[kind].has(source)) return null;
   if (source === "upc" && kind !== "album") return null;
-  const raw = await Providers.lookupExternal(source, kind, externalId);
-  return transientMusicItem(kind, source, externalId, raw);
+  let originalError = null;
+  try {
+    const raw = await Providers.lookupExternal(source, kind, externalId);
+    if (source === "wikidata") return normalizedProviderDetail(raw, kind, source, externalId);
+    const item = transientMusicItem(kind, source, externalId, raw);
+    if (item) {
+      if (kind !== "artist") {
+        const artistId = source === "itunes" ? raw?.artistId
+          : source === "audius" ? raw?.user?.id
+          : raw?.["artist-credit"]?.find((entry) => entry.artist)?.artist?.id;
+        if (artistId) item.artistUrl = "/catalog/artist/" + source + "/" + encodeURIComponent(artistId) + "?title=" + encodeURIComponent(item.artistName || "");
+        else if (item.artistName) item.artistUrl = "/search?q=" + encodeURIComponent(item.artistName) + "&type=artist";
+      }
+      return item;
+    }
+  } catch (error) {
+    originalError = error;
+    console.error("FIELDER primary metadata source unavailable", source, error?.message || error);
+  }
+
+  if (source === "musicbrainz") {
+    const linked = await Providers.fallbackByMusicBrainzId(kind, externalId);
+    if (linked && linked.kind === kind) return normalizedProviderDetail(linked, kind, source, externalId);
+  }
+
+  if (context && context.title) {
+    const fallback = await Providers.fallbackDetail(kind, context);
+    if (fallback) return normalizedProviderDetail(fallback, kind, source, externalId);
+    return contextOnlyDetail(kind, source, externalId, context);
+  }
+  if (originalError) throw originalError;
+  return null;
 }
 
 async function decorateCommunityItems(rows, { maxLookups = 0 } = {}) {
