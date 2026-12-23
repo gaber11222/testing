@@ -240,6 +240,19 @@ var require_common = __commonJS({
     __name(sameArtist, "sameArtist");
     function merge(items, query) {
       const rows = items.map((x) => ({ ...x, score: score(x, query) }));
+      const artistProfiles = rows.filter((x) => x.kind === "artist" && x.external_id && x.source);
+      for (const row of rows) {
+        if (!["song", "album"].includes(row.kind) || row.artistUrl || !row.artistName) continue;
+        const credited = fold(row.artistName);
+        const profile = artistProfiles.find(
+          (candidate) => fold(candidate.title) === credited || (candidate.aliases || []).some((alias) => fold(alias) === credited)
+        );
+        if (profile) {
+          row.artistId = profile.external_id;
+          row.artistSource = profile.source;
+          row.artistUrl = "/catalog/artist/" + profile.source + "/" + encodeURIComponent(profile.external_id) + "?title=" + encodeURIComponent(profile.title || row.artistName);
+        }
+      }
       const artistAnchors = rows.filter((x) => x.kind === "artist").map((x) => ({ name: fold(x.title), aliases: (x.aliases || []).map(fold), match: Math.max(overlap(query, x.title), ...(x.aliases || []).map((alias) => overlap(query, alias))) })).filter((x) => x.name && x.match >= 0.38).sort((a, b) => b.match - a.match);
       const anchor = artistAnchors[0] || null;
       if (anchor) {
@@ -7866,7 +7879,7 @@ function normalizedProviderDetail(item, kind, identitySource, identityId) {
   return {
     title: String(item.title),
     artistName: String(item.artistName || item.sub || ""),
-    artistUrl: item.artistUrl || null,
+    artistUrl: item.artistUrl || (item.artistName || item.sub ? "/search?q=" + encodeURIComponent(item.artistName || item.sub) + "&type=artist" : null),
     image: safeArtwork(item.image),
     year: item.year || "",
     duration: Number(item.duration || 0),
@@ -7896,7 +7909,7 @@ function contextOnlyDetail(kind, source, externalId, context) {
   return {
     title: String(context.title),
     artistName: String(context.artist || ""),
-    artistUrl: null,
+    artistUrl: context.artist ? "/search?q=" + encodeURIComponent(context.artist) + "&type=artist" : null,
     image: null,
     year: String(context.year || ""),
     duration: Number(context.duration || 0),
