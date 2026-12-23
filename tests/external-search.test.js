@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const C = require('../app/lib/providers/common');
 const Wikidata = require('../app/lib/providers/wikidata');
+const Providers = require('../app/lib/music-providers');
 
 function item(kind, source, id, title, artistName, extra = {}) {
   return C.makeItem(kind, source, id, title, artistName, extra);
@@ -85,4 +86,9 @@ const performerSong = Wikidata.toItem({ id: 'Q8', label: 'Hey Jude' }, performer
 assert.equal(performerSong.artistName, 'The Beatles', 'Wikidata performer label populates artist name');
 assert.equal(performerSong.artistUrl, '/catalog/artist/wikidata/Q1299?title=The%20Beatles', 'performer has a resolvable artist URL');
 
+
+assert.equal(Providers.titleFocusedQuery('Radiohead Creep'), 'Creep', 'English artist + title query focuses the title');
+assert.equal(Providers.titleFocusedQuery('The Beatles Hey Jude'), 'Hey Jude', 'multi-word band name is kept out of the Apple title term');
+assert.equal(Providers.titleFocusedQuery('البخت ويجز'), 'البخت', 'Arabic title-first query keeps the title');
+assert.equal(Providers.titleFocusedQuery('Nirvana Where Did You Sleep Last Night Live'), 'Where Did You Sleep Last Night Live', 'long English track titles are not truncated');
 console.log('External search tests passed: Arabic folding, variants, ranking, duplicate rules, artist identity.');
