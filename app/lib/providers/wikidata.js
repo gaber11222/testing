@@ -106,7 +106,8 @@ function searchTerms(query,kind){
   const second=words.slice(split).join(' ');
   const title=C.hasArabic(raw)?first:second;
   const artist=C.hasArabic(raw)?second:first;
-  return [...new Set([raw,title,artist].filter(x=>x.length>=2))];
+  const normalizedTitle=C.fold(title);
+  return [...new Set([raw,title,normalizedTitle,artist].filter(x=>x.length>=2))].slice(0,3);
 }
 
 async function search(query,kind,{limit=15}={}){
@@ -160,9 +161,27 @@ async function search(query,kind,{limit=15}={}){
 }
 async function lookup(id){
   const u=new URL('https://www.wikidata.org/w/api.php');
-  for(const [k,v] of Object.entries({action:'wbgetentities',ids:String(id),props:'labels|descriptions|aliases|claims',languages:'en|ar',format:'json'}))u.searchParams.set(k,v);
-  const d=await wikidataJson(u,{ttl:300000,timeoutMs:6500});
-  return d.entities?.[String(id)]||null;
+  for(const [key,value] of Object.entries({
+    action:'wbgetentities',ids:String(id),props:'labels|descriptions|aliases|claims',
+    languages:'en|ar',format:'json',maxlag:'5'
+  }))u.searchParams.set(key,value);
+  const data=await wikidataJson(u,{ttl:300000,timeoutMs:6500});
+  return data.entities?.[String(id)]||null;
+}
+
+async function toItemWithPerformers(row,entity){
+  const ids=[...new Set(values(entity,P.PERFORMER).map(qid).filter(Boolean))].slice(0,25);
+  let performerEntities={};
+  if(ids.length){
+    const u=new URL('https://www.wikidata.org/w/api.php');
+    for(const [key,value] of Object.entries({
+      action:'wbgetentities',ids:ids.join('|'),props:'labels',
+      languages:'en|ar',format:'json',maxlag:'5'
+    }))u.searchParams.set(key,value);
+    const data=await wikidataJson(u,{ttl:300000,timeoutMs:6500});
+    performerEntities=data.entities||{};
+  }
+  return toItem(row,entity,performerEntities);
 }
 async function byMusicBrainz(id,kind){
   const p={song:P.RECORDING,album:P.GROUP,artist:P.ARTIST}[kind];if(!p)return null;
@@ -172,6 +191,6 @@ async function byMusicBrainz(id,kind){
   const qid=d.results?.bindings?.[0]?.item?.value?.split('/').pop();
   if(!qid)return null;
   const entity=await lookup(qid);
-  return entity?toItem({id:qid,label:val(entity.labels?.en)||val(entity.labels?.ar)},entity):null;
+  return entity?toItemWithPerformers({id:qid,label:val(entity.labels?.en)||val(entity.labels?.ar)},entity):null;
 }
-module.exports={search,lookup,byMusicBrainz,classify,toItem,searchTerms};
+module.exports={search,lookup,byMusicBrainz,classify,toItem,toItemWithPerformers,searchTerms};
