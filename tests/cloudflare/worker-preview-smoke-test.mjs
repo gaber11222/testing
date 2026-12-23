@@ -1,6 +1,6 @@
 'use strict';
 
-const assert = require('node:assert/strict');
+import assert from 'node:assert/strict';
 
 const base = process.env.FIELDER_PREVIEW_URL || 'https://fielder-preview.gaber112221122.workers.dev';
 
