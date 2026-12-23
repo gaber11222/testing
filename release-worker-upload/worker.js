@@ -145,7 +145,7 @@ var require_common = __commonJS({
         const u = new URL(url);
         if (u.protocol !== "https:") return null;
         if (/(^|\.)mzstatic\.com$/i.test(u.hostname)) {
-          u.pathname = u.pathname.replace(/\/\d{2,4}x\d{2,4}bb(?=\.|$)/i, "/600x600bb");
+          u.pathname = u.pathname.replace(/\/\d{2,4}x\d{2,4}bb(?=\.|$)/i, "/600x600bb").replace(/\/\d{2,4}x\d{2,4}(-\d+)(?=\.|$)/i, "/600x600$1");
         }
         return u.toString();
       } catch {
@@ -6785,7 +6785,20 @@ var require_worker_templates_generated = __commonJS({
                 __append(escapeFn(item2.variants.join(", ")));
               }
               ;
-              __append("\n                  </div>\n                </div>\n              </article>\n            ");
+              __append("\n                  </div>\n                  ");
+              if (item2.sourceUrl && item2.source === "itunes") {
+                ;
+                __append('\n                    <a class="small muted" href="');
+                __append(escapeFn(item2.sourceUrl));
+                __append('" target="_blank" rel="noopener">View in Apple Music Store</a>\n                  ');
+              } else if (item2.sourceUrl) {
+                ;
+                __append('\n                    <a class="small muted" href="');
+                __append(escapeFn(item2.sourceUrl));
+                __append('" target="_blank" rel="noopener">View source</a>\n                  ');
+              }
+              ;
+              __append("\n                </div>\n              </article>\n            ");
             });
             ;
             __append("\n          </div>\n        ");
@@ -6994,6 +7007,15 @@ var require_worker_templates_generated = __commonJS({
     sourceLine.textContent = (item.sources && item.sources.length ? item.sources.join(' \xB7 ') : item.sourceLabel || item.source || '') +
       ((item.variants && item.variants.length) ? ' \xB7 ' + item.variants.join(', ') : '');
     meta.appendChild(sourceLine);
+    if (item.sourceUrl) {
+      var sourceLink = document.createElement('a');
+      sourceLink.className = 'small muted';
+      sourceLink.href = safeHref(item.sourceUrl);
+      sourceLink.target = '_blank';
+      sourceLink.rel = 'noopener';
+      sourceLink.textContent = item.source === 'itunes' ? 'View in Apple Music Store' : 'View source';
+      meta.appendChild(sourceLink);
+    }
     card.appendChild(meta);
     return card;
   }
@@ -7582,7 +7604,7 @@ function safeArtwork(url) {
     const parsed = new URL(String(url));
     if (parsed.protocol !== "https:") return null;
     if (parsed.hostname.toLowerCase().endsWith(".mzstatic.com")) {
-      parsed.pathname = parsed.pathname.replace("100x100bb", "600x600bb").replace("60x60bb", "600x600bb").replace("100x100", "600x600");
+      parsed.pathname = parsed.pathname.replace(/\/\d{2,4}x\d{2,4}bb(?=\.|$)/i, "/600x600bb").replace(/\/\d{2,4}x\d{2,4}(-\d+)(?=\.|$)/i, "/600x600$1");
     }
     return parsed.toString();
   } catch {
