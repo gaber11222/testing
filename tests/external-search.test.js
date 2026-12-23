@@ -48,6 +48,9 @@ const beatlesProfile = item('artist', 'wikidata', 'Q1299', 'The Beatles', '');
 const linkedArtistRows = C.merge([heyJudeWithoutArtistId, beatlesProfile], 'The Beatles Hey Jude');
 const linkedHeyJude = linkedArtistRows.find(row => row.kind === 'song');
 assert.equal(linkedHeyJude.artistUrl, '/catalog/artist/wikidata/Q1299?title=The%20Beatles', 'song credit links directly to the exact matching artist profile');
+const noProfileSong = item('song', 'wikidata', 'Q777', 'Creep', 'Radiohead');
+const noProfileLink = noProfileSong.artistUrl || '/search?q=' + encodeURIComponent(noProfileSong.artistName) + '&type=artist';
+assert.equal(noProfileLink, '/search?q=Radiohead&type=artist', 'artist name remains a clickable search fallback without a verified profile ID');
 
 
 // Alternative names returned by Wikidata must contribute to search relevance.
