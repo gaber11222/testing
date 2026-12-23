@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+// Smoke test run is deliberately re-triggered after manual preview deployment.
+
 // Verify that a Wikidata vocal-track description resolves the credited artist.
 
 // Live preview smoke tests are run only after the latest manually published bundle is active.
