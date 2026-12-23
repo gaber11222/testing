@@ -6,6 +6,8 @@ name: Verify FIELDER external search
     paths:
       - 'app/**'
       - 'tests/external-search.test.js'
+      - 'scripts/cloudflare/**'
+      - 'wrangler.jsonc'
       - '.github/workflows/external-search-checks.yml'
   workflow_dispatch:
 
@@ -42,3 +44,14 @@ jobs:
         run: node tests/external-search.test.js
       - name: Check whitespace and patch errors
         run: git diff HEAD^ --check
+      - name: Deploy isolated FIELDER preview (when credentials are configured)
+        if: github.event_name == 'push'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Preview deployment skipped. Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to enable it."
+            exit 0
+          fi
+          npm run worker:deploy --prefix app
