@@ -166,7 +166,9 @@ function sameArtist(a,b) {
   if(a.kind!=='artist'||b.kind!=='artist')return false;
   if(a.musicbrainzId&&a.musicbrainzId===b.external_id)return true;
   if(b.musicbrainzId&&b.musicbrainzId===a.external_id)return true;
-  return fold(a.title)===fold(b.title);
+  // Two artists can share the same display name. Without a verified external
+  // identifier, keep them separate rather than merging on the name alone.
+  return false;
 }
 
 function merge(items,query) {
