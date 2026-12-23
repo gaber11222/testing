@@ -624,7 +624,8 @@ var require_wikidata = __commonJS({
       const terms = [String(query).trim()];
       if (words.length === 2) terms.push(words[0], words[1]);
       else if (words.length >= 3) {
-        terms.push(words.slice(0, -1).join(" "), words.slice(0, 2).join(" "));
+        const split = Math.max(1, Math.ceil(words.length / 2));
+        terms.push(words.slice(0, split).join(" "), words.slice(split).join(" "));
       }
       const found = /* @__PURE__ */ new Map();
       let unavailable = null;
@@ -755,7 +756,7 @@ var require_music_providers = __commonJS({
       const types = (options.types?.length ? options.types : ["song", "album", "artist"]).filter((x) => ["song", "album", "artist"].includes(x));
       const all = types.length > 1;
       const jobs = [];
-      if (types.length > 1) jobs.push(["apple", () => Apple.searchAll(q, { limit: 50, country: "eg" })]);
+      if (types.length > 1) jobs.push(["apple", () => Apple.searchAll(q, { limit: 50, country: C.hasArabic(q) ? "eg" : "us" })]);
       else for (const kind of types) jobs.push(["apple", () => Apple.search(q, kind, { limit: 50, country: "eg" })]);
       const mbKind = all ? "song" : types[0];
       jobs.push(["musicbrainz", () => MusicBrainz.search(q, mbKind, { limit: 40 })]);
@@ -800,8 +801,8 @@ var require_music_providers = __commonJS({
       if (q.length < 2) return { query: q, items: [], providerStatuses: [], resultState: "empty_query" };
       const types = (options.types?.length ? options.types : ["song", "album", "artist"]).filter((x) => ["song", "album", "artist"].includes(x));
       const jobs = [];
-      if (types.length > 1) jobs.push(["apple", () => Apple.searchAll(q, { limit: 50, country: "eg" })]);
-      else jobs.push(["apple", () => Apple.search(q, types[0] || "song", { limit: 50, country: "eg" })]);
+      if (types.length > 1) jobs.push(["apple", () => Apple.searchAll(q, { limit: 50, country: C.hasArabic(q) ? "eg" : "us" })]);
+      else jobs.push(["apple", () => Apple.search(q, types[0] || "song", { limit: 50, country: C.hasArabic(q) ? "eg" : "us" })]);
       const settled = await Promise.allSettled(jobs.map(([, run]) => run()));
       const providerStatuses = [], items = [];
       settled.forEach((r, i) => {
@@ -6648,7 +6649,9 @@ var require_worker_templates_generated = __commonJS({
               __append(escapeFn(item2.url));
               __append('">\n                  <img loading="lazy" decoding="async" src="');
               __append(escapeFn(item2.image || (item2.kind === "artist" ? "/static/img/empty-artist.svg" : "/static/img/empty.svg")));
-              __append('" alt="');
+              __append(`" onerror="this.onerror=null;this.src='`);
+              __append(escapeFn(item2.kind === "artist" ? "/static/img/empty-artist.svg" : "/static/img/empty.svg"));
+              __append(`'" alt="`);
               __append(escapeFn(item2.title));
               __append('">\n                </a>\n                <div class="card-meta">\n                  <span class="card-title"><a href="');
               __append(escapeFn(item2.url));
