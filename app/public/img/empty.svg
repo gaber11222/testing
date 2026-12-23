@@ -1,1 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#232c34"/><g fill="#456070"><circle cx="100" cy="88" r="26" opacity=".55"/><path d="M100 62v52" stroke="#456070" stroke-width="6" opacity=".55"/><rect x="66" y="132" width="68" height="6" rx="3" opacity=".35"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FIELDER music artwork unavailable">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#202a33"/>
+      <stop offset="1" stop-color="#11171c"/>
+    </linearGradient>
+    <radialGradient id="disc"><stop offset="0" stop-color="#35434f"/><stop offset=".6" stop-color="#24313b"/><stop offset="1" stop-color="#19232c"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="28" fill="url(#bg)"/>
+  <circle cx="256" cy="226" r="150" fill="url(#disc)" stroke="#3a4a56" stroke-width="2"/>
+  <circle cx="256" cy="226" r="104" fill="none" stroke="#526270" stroke-opacity=".32" stroke-width="2"/>
+  <circle cx="256" cy="226" r="68" fill="none" stroke="#526270" stroke-opacity=".28" stroke-width="2"/>
+  <circle cx="256" cy="226" r="13" fill="#11171c" stroke="#607382" stroke-width="3"/>
+  <g transform="translate(137 117)">
+    <g fill="#04d76f">
+      <ellipse cx="38" cy="139" rx="27" ry="20" transform="rotate(-18 38 139)"/>
+      <path d="M58 136V52c0-5 3-8 8-8 6 0 12 3 18 8 10 9 17 20 20 35 1 6-1 10-7 12-4 1-8-1-10-5-3-8-7-14-14-19v61c0 6-3 10-8 10s-7-4-7-10z"/>
+    </g>
+    <g fill="#f6ab1b" transform="translate(72 -13) scale(.86)">
+      <ellipse cx="38" cy="139" rx="27" ry="20" transform="rotate(-18 38 139)"/>
+      <path d="M58 136V52c0-5 3-8 8-8 6 0 12 3 18 8 10 9 17 20 20 35 1 6-1 10-7 12-4 1-8-1-10-5-3-8-7-14-14-19v61c0 6-3 10-8 10s-7-4-7-10z"/>
+    </g>
+    <g fill="#24b9ee" transform="translate(139 4) scale(.74)">
+      <ellipse cx="38" cy="139" rx="27" ry="20" transform="rotate(-18 38 139)"/>
+      <path d="M58 136V52c0-5 3-8 8-8 6 0 12 3 18 8 10 9 17 20 20 35 1 6-1 10-7 12-4 1-8-1-10-5-3-8-7-14-14-19v61c0 6-3 10-8 10s-7-4-7-10z"/>
+    </g>
+  </g>
+  <text x="256" y="425" fill="#edf2f5" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="700" letter-spacing="8" text-anchor="middle">FIELDER</text>
+  <text x="256" y="455" fill="#8b9ba8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="600" letter-spacing="3" text-anchor="middle">ARTWORK UNAVAILABLE</text>
+</svg>
