@@ -53,10 +53,13 @@ Verify the returned public URL:
 - `/catalog/album/upc/3700368401774` resolves metadata live through Apple's UPC lookup.
 - Search the rendered page and static JS for `<audio`, `previewUrl`, `audioUrl`, `streamUrl`, `playbackUrl`, `new Audio(`, and `.play()`.
 
-## Scope/known gaps
+## Scope and known limitations
 
-- The Worker uses D1 community data and live provider metadata; it does not use the local SQLite music catalog.
-- User accounts, sessions, rating/review, watchlist, favourite, diary, likes, comments, follows, list creation and list-item additions are implemented.
-- Some legacy catalog/detail routes, diary history pages, list-detail editing/reordering, admin/import tools, and user-uploaded file storage are not yet in this Worker preview. Do not switch the production domain until these gaps are addressed and regression-tested.
+- The Worker uses D1 community data and live provider metadata; it does not load the local SQLite music catalogue.
+- Implemented routes include registration, sign-in/out, profile, profile settings, password changes, avatar URL changes, live search and details, ratings, reviews, comments, likes, follows, favourites, diary create/delete and history, watchlist, list creation/edit/delete, list-item add/remove/reorder, reviews, activity, members and public lists.
+- Music references in community summaries link to their live detail routes. Summary pages do not fan out to provider APIs; complete metadata is fetched when a single music detail page is opened. Legacy items without a reliable provider ID remain visibly unresolved and keep their original numeric IDs.
+- The legacy `/song/:slug`, `/album/:slug` and `/artist/:slug` routes are not used by this Worker. New detail URLs are `/catalog/:kind/:source/:externalId`.
+- Admin tools and history-import tools are not ported. Genre browse currently acts as a search entry point rather than a locally stored taxonomy. Avatar changes accept an HTTPS image URL; uploading image files is not implemented.
+- MusicBrainz can rate-limit or reject some Worker-originated requests; Apple lookup/search is the currently verified fallback for the sample UPC detail. Provider failures do not erase community records.
 - No audio playback, preview, audio URL, audio proxy, or stored audio feature is supported or allowed.
-- Keep D1 v2 `fielder-community-preview-v2` as the preview binding until the production cutover is separately planned and approved.
+- This is an isolated public preview. Keep D1 v2 `fielder-community-preview-v2` as its database. Do not switch the production domain until remaining tools and provider policy/rate-limit behavior are reviewed and regression-tested.

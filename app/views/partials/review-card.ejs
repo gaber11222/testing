@@ -1,7 +1,8 @@
 <div class="review-card">
-  <a class="poster" href="/<%= r.item_type %>/<%= r.item_slug || '' %>/">
+  <% var reviewItemUrl = typeof r.item_url !== 'undefined' ? r.item_url : (r.item_type && r.item_slug ? '/' + r.item_type + '/' + r.item_slug + '/' : null); %>
+  <% if (reviewItemUrl) { %><a class="poster" href="<%= reviewItemUrl %>">
     <% if (r.item_image) { %><img loading="lazy" src="<%= r.item_image %>" alt=""><% } else { %><span class="ph">♪</span><% } %>
-  </a>
+  </a><% } else { %><div class="poster" aria-hidden="true"><% if (r.item_image) { %><img loading="lazy" src="<%= r.item_image %>" alt=""><% } else { %><span class="ph">♪</span><% } %></div><% } %>
   <div>
     <div class="review-by">
       <img class="avatar sm" src="<%= r.avatar || '/static/img/avatar-default.svg' %>" alt="">
@@ -10,7 +11,10 @@
       <% if (r.liked_by_author) { %><span class="badge-liked">♥ Liked</span><% } %>
       <span class="muted tiny"><%= h.timeAgo(r.created_at) %></span>
     </div>
-    <h3 class="review-item-title"><a href="/<%= r.item_type %>/<%= r.item_id %>/"><%= r.item_title %></a> <span class="muted" style="font-weight:400;font-size:13px"><%= r.item_year || '' %></span></h3>
+    <h3 class="review-item-title">
+      <% if (reviewItemUrl) { %><a href="<%= reviewItemUrl %>"><%= r.item_title || r.itemTitle || 'Music item' %></a><% } else { %><span><%= r.item_title || r.itemTitle || (r.item_id ? 'Legacy music item' : 'Unresolved music item') %></span><% } %>
+      <span class="muted" style="font-weight:400;font-size:13px"><%= r.item_year || '' %></span>
+    </h3>
     <div class="review-body">
       <% if (r.contains_spoilers) { %><p><span class="spoiler" title="Click to reveal">This review contains spoilers — tap to read.</span></p><% } %>
       <% var txt = String(r.body || ''); %>

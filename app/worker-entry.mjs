@@ -149,11 +149,11 @@ async function getStats(db) {
   const results = await Promise.all([
     db.prepare("SELECT COUNT(*) AS n FROM users").first(),
     db.prepare("SELECT COUNT(*) AS n FROM ratings").first(),
-    db.prepare("SELECT COUNT(*) AS n FROM reviews").first(),
+    db.prepare("SELECT COUNT(*) AS n FROM reviews WHERE is_private=0").first(),
     db.prepare("SELECT COUNT(*) AS n FROM lists WHERE is_private=0").first(),
     db.prepare("SELECT COUNT(*) AS n FROM diary WHERE is_private=0").first(),
-    db.prepare("SELECT COUNT(*) AS n FROM music_refs WHERE item_type='artist'").first(),
-    db.prepare("SELECT COUNT(*) AS n FROM music_refs WHERE item_type='album'").first(),
+    db.prepare("SELECT COUNT(*) AS n FROM comments").first(),
+    db.prepare("SELECT COUNT(*) AS n FROM follows").first(),
   ]);
   return {
     users: results[0]?.n || 0,
@@ -161,9 +161,8 @@ async function getStats(db) {
     reviews: results[2]?.n || 0,
     lists: results[3]?.n || 0,
     diary: results[4]?.n || 0,
-    artists: results[5]?.n || 0,
-    albums: results[6]?.n || 0,
-    songs: 0,
+    comments: results[5]?.n || 0,
+    follows: results[6]?.n || 0,
   };
 }
 
@@ -192,13 +191,31 @@ async function reviewsFor(db, refKey, currentUserId) {
     "ORDER BY r.created_at DESC LIMIT 30"
   ).bind(refKey).all();
   const rows = result.results || [];
-  if (!currentUserId || !rows.length) return rows;
-  const liked = await db.prepare(
-    "SELECT target_id FROM likes WHERE user_id=? AND target_type='review' AND target_id IN (" +
-    rows.map(() => "?").join(",") + ")"
-  ).bind(currentUserId, ...rows.map((row) => row.id)).all();
-  const ids = new Set((liked.results || []).map((row) => row.target_id));
-  return rows.map((row) => ({ ...row, liked: ids.has(row.id) }));
+  if (!rows.length) return [];
+  const ids = rows.map((row) => row.id);
+  const commentRows = await db.prepare(
+    "SELECT c.id,c.review_id,c.body,c.created_at,u.username,u.display_name,u.avatar " +
+    "FROM comments c JOIN users u ON u.id=c.user_id WHERE c.review_id IN (" +
+    ids.map(() => "?").join(",") + ") ORDER BY c.created_at ASC"
+  ).bind(...ids).all();
+  const commentsByReview = new Map();
+  for (const comment of (commentRows.results || [])) {
+    if (!commentsByReview.has(comment.review_id)) commentsByReview.set(comment.review_id, []);
+    commentsByReview.get(comment.review_id).push(comment);
+  }
+  let likedIds = new Set();
+  if (currentUserId) {
+    const liked = await db.prepare(
+      "SELECT target_id FROM likes WHERE user_id=? AND target_type='review' AND target_id IN (" +
+      ids.map(() => "?").join(",") + ")"
+    ).bind(currentUserId, ...ids).all();
+    likedIds = new Set((liked.results || []).map((row) => row.target_id));
+  }
+  return rows.map((row) => ({
+    ...row,
+    liked: likedIds.has(row.id),
+    comments: commentsByReview.get(row.id) || [],
+  }));
 }
 
 async function listRowsFor(db, userId) {
@@ -207,6 +224,34 @@ async function listRowsFor(db, userId) {
     "SELECT id,title,slug,is_private FROM lists WHERE user_id=? ORDER BY updated_at DESC LIMIT 100"
   ).bind(userId).all();
   return result.results || [];
+}
+
+async function favoritesFor(db, member) {
+  const entries = [
+    ["artist", member.favorite_artist_ref],
+    ["album", member.favorite_album_ref],
+    ["song", member.favorite_song_ref],
+  ];
+  const favorites = await Promise.all(entries.map(async ([kind, refKey]) => {
+    if (!refKey) return null;
+    const ref = await db.prepare("SELECT source,external_id FROM music_refs WHERE ref_key=?").bind(refKey).first();
+    if (!ref) return null;
+    const source = ref.source === "itunes_upc" ? "upc" : ref.source;
+    try {
+      const item = await fetchDetail(kind, source, ref.external_id);
+      if (!item) return null;
+      return {
+        kind,
+        title: item.title,
+        image: item.image,
+        itemUrl: "/catalog/" + kind + "/" + source + "/" + encodeURIComponent(ref.external_id),
+      };
+    } catch (error) {
+      console.error("FIELDER profile favorite metadata unavailable", error?.message || error);
+      return null;
+    }
+  }));
+  return favorites.filter(Boolean);
 }
 
 function safeArtwork(url) {
@@ -307,6 +352,46 @@ async function fetchDetail(kind, source, externalId) {
   return transientMusicItem(kind, source, externalId, raw);
 }
 
+async function decorateCommunityItems(rows, { maxLookups = 0 } = {}) {
+  return Promise.all((rows || []).map(async (row, index) => {
+    const parsed = row.item_ref ? readRef(row.item_type, row.item_ref) : null;
+    let item = null;
+    // Summary pages never fan out into provider lookups. They retain stable
+    // reference links; full metadata is fetched only when the visitor opens
+    // that single item's detail page.
+    if (parsed && index < maxLookups) {
+      try { item = await fetchDetail(row.item_type, parsed.source, parsed.externalId); }
+      catch (error) { console.error("FIELDER community metadata lookup unavailable", error?.message || error); }
+    }
+    const itemKey = parsed ? parsed.refKey : "legacy:" + row.item_type + ":" + String(row.item_id || "");
+    const memberUrl = row.item_type === "member" && row.member_username
+      ? "/member/" + encodeURIComponent(row.member_username) + "/"
+      : null;
+    const itemTitle = memberUrl
+      ? (row.member_display_name || row.member_username)
+      : item?.title || (parsed
+        ? row.item_type.charAt(0).toUpperCase() + row.item_type.slice(1) + " details"
+        : row.item_id ? "Legacy " + row.item_type + " #" + row.item_id : "Unresolved " + row.item_type);
+    const itemUrl = memberUrl || (parsed
+      ? "/catalog/" + row.item_type + "/" + parsed.source + "/" + encodeURIComponent(parsed.externalId)
+      : null);
+    return {
+      ...row,
+      item: item || null,
+      itemTitle,
+      item_title: itemTitle,
+      artistName: item?.artistName || "",
+      image: item?.image || null,
+      item_image: item?.image || null,
+      item_year: item?.year || null,
+      itemUrl,
+      item_url: itemUrl,
+      sourceLabel: parsed ? sourceLabel(parsed.source) : "Legacy catalogue item",
+      itemKey,
+    };
+  }));
+}
+
 function authRedirect(path) {
   return redirect("/signin?next=" + encodeURIComponent(path));
 }
@@ -328,13 +413,50 @@ async function handleFetch(request, env) {
   if (path === "/health" && method === "GET") return json({ ok: true, app: "fielder", data: "d1", playback: false });
 
   if (path === "/" || path === "/home") {
-    const stats = await getStats(env.DB);
+    const [stats, reviewRows, listRows] = await Promise.all([
+      getStats(env.DB),
+      env.DB.prepare(
+        "SELECT r.*,u.username,u.display_name,u.avatar," +
+        "(SELECT COUNT(*) FROM likes l WHERE l.target_type='review' AND l.target_id=r.id) AS like_count," +
+        "(SELECT COUNT(*) FROM comments c WHERE c.review_id=r.id) AS comment_count " +
+        "FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.is_private=0 " +
+        "ORDER BY r.created_at DESC LIMIT 6"
+      ).all(),
+      env.DB.prepare(
+        "SELECT l.id,l.title,l.slug,l.description,l.is_private,l.is_ranked,u.username,u.display_name," +
+        "(SELECT COUNT(*) FROM list_items li WHERE li.list_id=l.id) AS item_count," +
+        "(SELECT COUNT(*) FROM likes k WHERE k.target_type='list' AND k.target_id=l.id) AS like_count " +
+        "FROM lists l JOIN users u ON u.id=l.user_id WHERE l.is_private=0 " +
+        "ORDER BY like_count DESC,l.updated_at DESC LIMIT 6"
+      ).all(),
+    ]);
+    const popularReviews = await decorateCommunityItems(reviewRows.results || []);
+    const popularLists = await Promise.all((listRows.results || []).map(async (list) => {
+      const entries = await env.DB.prepare(
+        "SELECT li.*,m.source AS ref_source,m.external_id FROM list_items li " +
+        "LEFT JOIN music_refs m ON m.ref_key=li.item_ref " +
+        "WHERE li.list_id=? ORDER BY li.position LIMIT 4"
+      ).bind(list.id).all();
+      const covers = await decorateCommunityItems(entries.results || []);
+      return { ...list, covers: covers.map((entry) => ({ image: entry.image, title: entry.itemTitle })) };
+    }));
+    let heroItems = [];
+    try {
+      const featured = await Providers.browseMusic("album", { limit: 6, offset: 0 });
+      heroItems = featured.map((item) => ({
+        ...item,
+        item_type: item.kind,
+        image: safeArtwork(item.image),
+      }));
+    } catch (error) {
+      console.error("FIELDER home music shelf unavailable", error?.message || error);
+    }
     return page("landing", {
       title: "FIELDER — a social music diary",
       stats,
-      heroItems: [],
-      popularReviews: [],
-      popularLists: [],
+      heroItems,
+      popularReviews,
+      popularLists,
     }, 200, request, user);
   }
 
@@ -458,12 +580,17 @@ async function handleFetch(request, env) {
     const myReview = user
       ? await db.prepare("SELECT * FROM reviews WHERE user_id=? AND item_ref=?").bind(user.id, item.refKey).first()
       : null;
+    const favoriteColumn = { song: "favorite_song_ref", album: "favorite_album_ref", artist: "favorite_artist_ref" }[kind];
+    const favorite = user
+      ? await db.prepare("SELECT " + favoriteColumn + " AS current FROM users WHERE id=?").bind(user.id).first()
+      : null;
     const reviewCount = await db.prepare("SELECT COUNT(*) AS n FROM reviews WHERE item_ref=? AND is_private=0").bind(item.refKey).first();
     const lists = await listRowsFor(db, user?.id);
     return page("worker-detail", {
       title: item.title, kind, source, sourceLabel: sourceLabel(source), item,
       summary, reviews, reviewCount: reviewCount?.n || 0,
       myRating: myRatingRow?.rating ?? null, myReview, inWant: !!watch,
+      isFavorite: favorite?.current === item.refKey,
       lists, today: new Date().toISOString().slice(0, 10), tracks: item.tracks || [],
     }, 200, request, user);
   }
@@ -498,6 +625,12 @@ async function handleFetch(request, env) {
     const expires = new Date(Date.now() + COOKIE_AGE * 1000).toISOString();
     await env.DB.prepare("INSERT INTO sessions (token,user_id,expires_at) VALUES (?,?,?)").bind(newToken, userId, expires).run();
     return redirect("/welcome", { "Set-Cookie": setSessionCookie(newToken, secure) });
+  }
+
+  if (path === "/welcome" && method === "GET") {
+    if (!user) return authRedirect("/welcome");
+    const siteStats = await getStats(env.DB);
+    return page("welcome", { title: "Welcome to FIELDER", siteStats }, 200, request, user);
   }
 
   if (path === "/signin" && method === "GET") {
@@ -712,6 +845,45 @@ async function handleFetch(request, env) {
     return json({ ok: true, message: "Added to your diary." });
   }
 
+  if (path === "/api/v1/items" && method === "GET") {
+    const kind = String(url.searchParams.get("type") || "album");
+    if (!SOURCE_BY_KIND[kind]) return json({ error: "type must be song, album or artist" }, 400);
+    const q = String(url.searchParams.get("q") || "").trim();
+    const limit = Math.max(1, Math.min(100, Number.parseInt(url.searchParams.get("limit") || "20", 10) || 20));
+    const offset = Math.max(0, Number.parseInt(url.searchParams.get("offset") || "0", 10) || 0);
+    if (q.length < 2) return json({ type: kind, count: 0, items: [] });
+    try {
+      const found = await Providers.searchMusic(q, { types: [kind], limit, offset });
+      return json({
+        type: kind,
+        count: found.items?.length || 0,
+        items: (found.items || []).map((item) => ({
+          id: item.kind + ":" + item.source + ":" + item.external_id,
+          type: item.kind,
+          source: item.source,
+          external_id: item.external_id,
+          title: item.title,
+          artist: item.sub || "",
+          image: safeArtwork(item.image),
+          year: item.year || null,
+          url: item.url,
+        })),
+      });
+    } catch {
+      return json({ type: kind, count: 0, items: [], unavailable: true }, 503);
+    }
+  }
+
+  if (path === "/api/v1/ratings" && method === "GET") {
+    const kind = String(url.searchParams.get("type") || "album");
+    if (!SOURCE_BY_KIND[kind]) return json({ error: "type must be song, album or artist" }, 400);
+    const result = await env.DB.prepare(
+      "SELECT item_ref AS item_id,COUNT(*) AS count,AVG(rating) AS average " +
+      "FROM ratings WHERE item_type=? AND item_ref IS NOT NULL GROUP BY item_ref ORDER BY count DESC LIMIT 100"
+    ).bind(kind).all();
+    return json({ type: kind, ratings: result.results || [] });
+  }
+
   if (path === "/api/suggest" && method === "GET") {
     const q = String(url.searchParams.get("q") || "").trim();
     if (q.length < 2) return json({ results: [] });
@@ -758,6 +930,28 @@ async function handleFetch(request, env) {
     return redirect("/member/" + encodeURIComponent(user.username) + "/");
   }
 
+  if ((path === "/members" || path === "/members/") && method === "GET") {
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 64);
+    const pageNumber = Math.max(1, Math.min(10000, Number.parseInt(url.searchParams.get("page") || "1", 10) || 1));
+    const per = 24;
+    const [count, rows] = await Promise.all([
+      env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM users WHERE (?='' OR instr(lower(username),lower(?))>0) " +
+        "AND (is_private=0 OR id=?)"
+      ).bind(q, q, user?.id || 0).first(),
+      env.DB.prepare(
+        "SELECT u.id,u.username,u.display_name,u.avatar,u.created_at," +
+        "(SELECT COUNT(*) FROM ratings r WHERE r.user_id=u.id) AS rated " +
+        "FROM users u WHERE (?='' OR instr(lower(u.username),lower(?))>0) " +
+        "AND (u.is_private=0 OR u.id=?) ORDER BY u.created_at DESC LIMIT ? OFFSET ?"
+      ).bind(q, q, user?.id || 0, per, (pageNumber - 1) * per).all(),
+    ]);
+    return page("members", {
+      title: "Members", rows: rows.results || [], total: count?.n || 0,
+      q, page: pageNumber, per,
+    }, 200, request, user);
+  }
+
   if ((path === "/lists" || path === "/lists/") && method === "GET") {
     const result = await env.DB.prepare(
       "SELECT l.id,l.title,l.slug,l.description,l.is_private,l.is_ranked,u.username,u.display_name," +
@@ -779,15 +973,410 @@ async function handleFetch(request, env) {
       "(SELECT COUNT(*) FROM comments c WHERE c.review_id=r.id) AS comment_count " +
       "FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.is_private=0 ORDER BY r.created_at DESC LIMIT 60"
     ).all();
-    return page("reviews", { title: "Reviews", rows: result.results || [], page: 1, per: 15, total: result.results?.length || 0 }, 200, request, user);
+    const rows = await decorateCommunityItems(result.results || []);
+    return page("reviews", { title: "Reviews", rows, page: 1, per: 15, total: rows.length }, 200, request, user);
+  }
+
+  if ((path === "/popular" || path === "/popular/") && method === "GET") {
+    const [itemRows, songRows, reviewRows, listRows] = await Promise.all([
+      env.DB.prepare(
+        "SELECT m.item_type,m.ref_key AS item_ref,AVG(r.rating) AS avg_rating,COUNT(*) AS rating_count " +
+        "FROM ratings r JOIN music_refs m ON m.ref_key=r.item_ref " +
+        "GROUP BY m.ref_key ORDER BY rating_count DESC,avg_rating DESC LIMIT 12"
+      ).all(),
+      env.DB.prepare(
+        "SELECT d.item_type,d.item_ref,COUNT(*) AS listens FROM diary d " +
+        "WHERE d.item_type='song' AND d.item_ref IS NOT NULL " +
+        "GROUP BY d.item_ref ORDER BY listens DESC LIMIT 8"
+      ).all(),
+      env.DB.prepare(
+        "SELECT r.*,u.username,u.display_name,u.avatar," +
+        "(SELECT COUNT(*) FROM likes l WHERE l.target_type='review' AND l.target_id=r.id) AS like_count," +
+        "(SELECT COUNT(*) FROM comments c WHERE c.review_id=r.id) AS comment_count " +
+        "FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.is_private=0 " +
+        "ORDER BY r.created_at DESC LIMIT 6"
+      ).all(),
+      env.DB.prepare(
+        "SELECT l.id,l.title,l.slug,l.description,l.is_private,l.is_ranked,u.username,u.display_name," +        "(SELECT COUNT(*) FROM list_items li WHERE li.list_id=l.id) AS item_count," +
+        "(SELECT COUNT(*) FROM likes k WHERE k.target_type='list' AND k.target_id=l.id) AS like_count " +
+        "FROM lists l JOIN users u ON u.id=l.user_id WHERE l.is_private=0 " +
+        "ORDER BY like_count DESC,l.updated_at DESC LIMIT 6"
+      ).all(),
+    ]);
+    const [items, trendingDecorated, newReviews, rawLists] = await Promise.all([
+      decorateCommunityItems(itemRows.results || []),
+      decorateCommunityItems(songRows.results || []),
+      decorateCommunityItems(reviewRows.results || []),
+      Promise.resolve(listRows.results || []),
+    ]);
+    const trendingSongs = trendingDecorated.map((entry) => ({
+      ...entry, title: entry.itemTitle, slug: entry.itemKey,
+      artist_name: entry.artistName, listens: entry.listens,
+    }));
+    const newLists = await Promise.all(rawLists.map(async (list) => {
+      const entries = await env.DB.prepare(
+        "SELECT li.*,m.source AS ref_source,m.external_id FROM list_items li " +
+        "LEFT JOIN music_refs m ON m.ref_key=li.item_ref " +
+        "WHERE li.list_id=? ORDER BY li.position LIMIT 4"
+      ).bind(list.id).all();
+      const covers = await decorateCommunityItems(entries.results || []);
+      return { ...list, covers: covers.map((entry) => ({ image: entry.image, title: entry.itemTitle })) };
+    }));
+    const popularItems = items.map((entry) => ({
+      ...entry, title: entry.itemTitle, slug: entry.itemKey,
+      image: entry.image, url: entry.itemUrl,
+    }));
+    return page("popular", {
+      title: "Popular this week", items: popularItems, trendingSongs,
+      newReviews, newLists,
+    }, 200, request, user);
   }
 
   if ((path === "/activity" || path === "/activity/") && method === "GET") {
     const result = await env.DB.prepare(
-      "SELECT a.*,u.username,u.display_name,u.avatar FROM activity a JOIN users u ON u.id=a.user_id " +
+      "SELECT a.*,u.username,u.display_name,u.avatar," +
+      "(SELECT r.rating FROM ratings r WHERE r.user_id=a.user_id AND r.item_type=a.item_type " +
+      "AND ((a.item_ref IS NOT NULL AND r.item_ref=a.item_ref) OR (a.item_ref IS NULL AND r.item_id=a.item_id)) " +
+      "ORDER BY r.updated_at DESC LIMIT 1) AS rating,t.username AS member_username,t.display_name AS member_display_name " +
+      "FROM activity a JOIN users u ON u.id=a.user_id " +
+      "LEFT JOIN users t ON t.id=a.item_id AND a.item_type='member' " +
       "ORDER BY a.created_at DESC,a.id DESC LIMIT 60"
     ).all();
-    return page("activity", { title: "Activity", rows: result.results || [], page: 1 }, 200, request, user);
+    const rows = await decorateCommunityItems(result.results || []);
+    return page("activity", { title: "Activity", rows, page: 1 }, 200, request, user);
+  }
+
+  if ((path === "/settings" || path === "/settings/") && method === "GET") {
+    if (!user) return authRedirect("/settings");
+    const [favArtistRaw, favAlbumRaw, favSongRaw] = await Promise.all([
+      user.favorite_artist_ref ? env.DB.prepare("SELECT source,external_id FROM music_refs WHERE ref_key=?").bind(user.favorite_artist_ref).first() : null,
+      user.favorite_album_ref ? env.DB.prepare("SELECT source,external_id FROM music_refs WHERE ref_key=?").bind(user.favorite_album_ref).first() : null,
+      user.favorite_song_ref ? env.DB.prepare("SELECT source,external_id FROM music_refs WHERE ref_key=?").bind(user.favorite_song_ref).first() : null,
+    ]);
+    const lookupFavorite = async (kind, row) => {
+      if (!row) return null;
+      try {
+        const item = await fetchDetail(kind, row.source === "itunes_upc" ? "upc" : row.source, row.external_id);
+        if (!item) return null;
+        return kind === "artist"
+          ? { slug: item.externalId, name: item.title, picture: item.image }
+          : kind === "album"
+            ? { slug: item.externalId, title: item.title, cover: item.image }
+            : { slug: item.externalId, title: item.title };
+      } catch (error) {
+        console.error("FIELDER favorite metadata unavailable", error?.message || error);
+        return null;
+      }
+    };
+    const [favArtist, favAlbum, favSong] = await Promise.all([
+      lookupFavorite("artist", favArtistRaw),
+      lookupFavorite("album", favAlbumRaw),
+      lookupFavorite("song", favSongRaw),
+    ]);
+    return page("settings", {
+      title: "Settings", error: null, ok: url.searchParams.get("saved") === "1",
+      favArtist, favAlbum, favSong,
+    }, 200, request, user);
+  }
+
+  if (path === "/settings" && method === "POST") {
+    if (!user) return authRedirect("/settings");
+    const body = await parseBody(request);
+    const email = String(body.email || "").trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      return page("settings", { title: "Settings", error: "Enter a valid email address.", ok: false, favArtist: null, favAlbum: null, favSong: null }, 400, request, user);
+    }
+    const duplicate = await env.DB.prepare("SELECT id FROM users WHERE email=? COLLATE NOCASE AND id<>? LIMIT 1").bind(email, user.id).first();
+    if (duplicate) {
+      return page("settings", { title: "Settings", error: "That email address is already in use.", ok: false, favArtist: null, favAlbum: null, favSong: null }, 409, request, user);
+    }
+    const websiteValue = String(body.website || "").trim();
+    let website = null;
+    if (websiteValue) {
+      try {
+        const parsed = new URL(websiteValue);
+        if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("scheme");
+        website = parsed.toString();
+      } catch {
+        return page("settings", { title: "Settings", error: "Enter a valid website URL beginning with https://.", ok: false, favArtist: null, favAlbum: null, favSong: null }, 400, request, user);
+      }
+    }
+    await env.DB.prepare(
+      "UPDATE users SET display_name=?,pronoun=?,email=?,location=?,website=?,bio=?,is_private=? WHERE id=?"
+    ).bind(
+      String(body.display_name || "").trim().slice(0, 80) || null,
+      String(body.pronoun || "").trim().slice(0, 40) || null,
+      email,
+      String(body.location || "").trim().slice(0, 100) || null,
+      website,
+      String(body.bio || "").trim().slice(0, 1000) || null,
+      body.is_private ? 1 : 0,
+      user.id
+    ).run();
+    return redirect("/settings?saved=1");
+  }
+
+  if (path === "/settings/password" && method === "POST") {
+    if (!user) return authRedirect("/settings");
+    const body = await parseBody(request);
+    const current = String(body.current || "");
+    const nextPassword = String(body.password || "");
+    const confirm = String(body.password2 || "");
+    if (!verifyPassword(current, user.password_hash)) {
+      return page("settings", { title: "Settings", error: "Your current password is incorrect.", ok: false, favArtist: null, favAlbum: null, favSong: null }, 400, request, user);
+    }
+    if (nextPassword.length < 8 || nextPassword !== confirm) {
+      return page("settings", { title: "Settings", error: "The new passwords must match and contain at least 8 characters.", ok: false, favArtist: null, favAlbum: null, favSong: null }, 400, request, user);
+    }
+    await env.DB.prepare("UPDATE users SET password_hash=? WHERE id=?").bind(passwordHash(nextPassword), user.id).run();
+    return redirect("/settings?saved=1");
+  }
+
+  if (path === "/settings/avatar" && method === "POST") {
+    if (!user) return authRedirect("/settings");
+    const body = await parseBody(request);
+    const value = String(body.avatar || "").trim();
+    const avatar = value ? safeArtwork(value) : null;
+    if (value && !avatar) {
+      return page("settings", { title: "Settings", error: "Avatar must be a valid HTTPS image URL.", ok: false, favArtist: null, favAlbum: null, favSong: null }, 400, request, user);
+    }
+    await env.DB.prepare("UPDATE users SET avatar=? WHERE id=?").bind(avatar, user.id).run();
+    return redirect("/settings?saved=1");
+  }
+
+  if (path === "/about" && method === "GET") {
+    const siteStats = await getStats(env.DB);
+    return page("about", { title: "About FIELDER", siteStats }, 200, request, user);
+  }
+  if (path === "/apps" && method === "GET") return page("apps", { title: "FIELDER apps" }, 200, request, user);
+  if (path === "/news" && method === "GET") return page("news", { title: "FIELDER news" }, 200, request, user);
+  if ((path === "/api/docs" || path === "/api" || path === "/api-docs") && method === "GET") {
+    if (path !== "/api/docs") return redirect("/api/docs");
+    return page("api-docs", { title: "FIELDER API" }, 200, request, user);
+  }
+  if ((path === "/genres" || path === "/genres/") && method === "GET") {
+    return page("genres", { title: "Genres", rows: [], counts: new Map() }, 200, request, user);
+  }
+  const genreMatch = path.match(/^\/genre\/([^/]+)$/);
+  if (genreMatch && method === "GET") {
+    return redirect("/search?q=" + encodeURIComponent(decodeURIComponent(genreMatch[1])));
+  }
+  if (path === "/stats" && method === "GET") return redirect(user ? "/member/" + encodeURIComponent(user.username) : "/");
+  if ((path === "/import" || path === "/log") && method === "GET") return redirect(path === "/log" ? "/diary" : "/search");
+  if (path === "/admin" && method === "GET") return redirect(user?.is_admin ? "/member/" + encodeURIComponent(user.username) : "/");
+  if (path === "/charts" && method === "GET") return redirect("/popular");
+  if (["/albums/popular", "/songs/popular", "/artists/popular", "/albums/top-rated", "/songs/top-rated", "/artists/top-rated"].includes(path) && method === "GET") {
+    return redirect(path.startsWith("/albums") ? "/albums" : path.startsWith("/songs") ? "/songs" : "/artists");
+  }
+  if (path.startsWith("/reviews/popular") && method === "GET") return redirect("/reviews");
+
+  const listEditMatch = path.match(/^\/([^/]+)\/list\/([^/]+)\/edit$/);
+  const listMatch = path.match(/^\/([^/]+)\/list\/([^/]+)$/);
+  if ((listEditMatch || listMatch) && method === "GET") {
+    const match = listEditMatch || listMatch;
+    const list = await env.DB.prepare(
+      "SELECT l.*,u.username,u.display_name FROM lists l JOIN users u ON u.id=l.user_id " +
+      "WHERE u.username=? COLLATE NOCASE AND l.slug=? LIMIT 1"
+    ).bind(decodeURIComponent(match[1]), decodeURIComponent(match[2])).first();
+    if (!list || (list.is_private && user?.id !== list.user_id)) {
+      return page("error", { title: "List not found", code: 404, message: "That list could not be found." }, 404, request, user);
+    }
+    const isOwner = user?.id === list.user_id;
+    if (listEditMatch && !isOwner) return authRedirect(path);
+    const result = await env.DB.prepare(
+      "SELECT li.*,m.source AS ref_source,m.external_id FROM list_items li " +
+      "LEFT JOIN music_refs m ON m.ref_key=li.item_ref WHERE li.list_id=? ORDER BY li.position,li.rowid LIMIT 30"
+    ).bind(list.id).all();
+    const items = await decorateCommunityItems(result.results || []);
+    if (listEditMatch) {
+      return page("worker-list-edit", { title: "Edit " + list.title, list, items }, 200, request, user);
+    }
+    const [likeCount, liked] = await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS n FROM likes WHERE target_type='list' AND target_id=?").bind(list.id).first(),
+      user ? env.DB.prepare("SELECT 1 AS found FROM likes WHERE user_id=? AND target_type='list' AND target_id=?").bind(user.id, list.id).first() : null,
+    ]);
+    return page("worker-list", {
+      title: list.title, list, items, isOwner,
+      likeCount: likeCount?.n || 0, liked: !!liked,
+    }, 200, request, user);
+  }
+
+  if (listEditMatch && method === "POST") {
+    if (!user) return authRedirect(path);
+    const list = await env.DB.prepare(
+      "SELECT l.* FROM lists l JOIN users u ON u.id=l.user_id WHERE u.username=? COLLATE NOCASE AND l.slug=? AND l.user_id=? LIMIT 1"
+    ).bind(decodeURIComponent(listEditMatch[1]), decodeURIComponent(listEditMatch[2]), user.id).first();
+    if (!list) return page("error", { title: "List not found", code: 404, message: "That list could not be found." }, 404, request, user);
+    const body = await parseBody(request);
+    const title = String(body.title || list.title).trim().slice(0, 120);
+    if (!title) return page("worker-list-edit", { title: "Edit list", list, items: [], error: "Enter a title." }, 400, request, user);
+    const tags = String(body.tags || "").trim().slice(0, 200) || null;
+    await env.DB.prepare(
+      "UPDATE lists SET title=?,description=?,is_private=?,is_ranked=?,tags=?,updated_at=datetime('now') WHERE id=?"
+    ).bind(title, String(body.description || "").trim().slice(0, 1000) || null,
+      body.is_private ? 1 : 0, body.is_ranked ? 1 : 0, tags, list.id).run();
+    return redirect("/" + encodeURIComponent(user.username) + "/list/" + encodeURIComponent(list.slug) + "/");
+  }
+
+  const listDeleteMatch = path.match(/^\/([^/]+)\/list\/([^/]+)\/delete$/);
+  if (listDeleteMatch && method === "POST") {
+    if (!user) return authRedirect(path);
+    const list = await env.DB.prepare(
+      "SELECT id FROM lists WHERE user_id=? AND slug=? AND EXISTS " +
+      "(SELECT 1 FROM users WHERE users.id=lists.user_id AND users.username=? COLLATE NOCASE)"
+    ).bind(user.id, decodeURIComponent(listDeleteMatch[2]), decodeURIComponent(listDeleteMatch[1])).first();
+    if (!list) return response("List not found.", 404, { "Content-Type": "text/plain; charset=utf-8" });
+    await env.DB.prepare("DELETE FROM likes WHERE target_type='list' AND target_id=?").bind(list.id).run();
+    await env.DB.prepare("DELETE FROM lists WHERE id=? AND user_id=?").bind(list.id, user.id).run();
+    return redirect("/member/" + encodeURIComponent(user.username) + "/?tab=lists");
+  }
+
+  const listItemMatch = path.match(/^\/([^/]+)\/list\/([^/]+)\/(remove|reorder)$/);
+  if (listItemMatch && method === "POST") {
+    if (!user) return authRedirect(path);
+    const list = await env.DB.prepare(
+      "SELECT l.id FROM lists l JOIN users u ON u.id=l.user_id " +
+      "WHERE l.user_id=? AND u.username=? COLLATE NOCASE AND l.slug=? LIMIT 1"
+    ).bind(user.id, decodeURIComponent(listItemMatch[1]), decodeURIComponent(listItemMatch[2])).first();
+    if (!list) return response("List not found.", 404, { "Content-Type": "text/plain; charset=utf-8" });
+    const body = await parseBody(request);
+    const key = String(body.item_key || "");
+    const legacy = key.match(/^legacy:(song|album|artist):(\d+)$/);
+    const item = legacy
+      ? { item_type: legacy[1], item_id: Number(legacy[2]), item_ref: null }
+      : { item_type: "", item_id: null, item_ref: key };
+    if (!legacy && !/^((song|album|artist):[a-z0-9_]+:.+)$/i.test(key)) {
+      return response("Invalid list item.", 400, { "Content-Type": "text/plain; charset=utf-8" });
+    }
+    const whereItem = legacy
+      ? { sql: "item_type=? AND item_id=? AND item_ref IS NULL", values: [item.item_type, item.item_id] }
+      : { sql: "item_ref=?", values: [item.item_ref] };
+    if (listItemMatch[3] === "remove") {
+      await env.DB.prepare("DELETE FROM list_items WHERE list_id=? AND " + whereItem.sql)
+        .bind(list.id, ...whereItem.values).run();
+      await env.DB.prepare("UPDATE lists SET updated_at=datetime('now') WHERE id=?").bind(list.id).run();
+      return redirect("/" + encodeURIComponent(user.username) + "/list/" + encodeURIComponent(listItemMatch[2]) + "/edit");
+    }
+    const result = await env.DB.prepare(
+      "SELECT item_type,item_id,item_ref,position FROM list_items WHERE list_id=? ORDER BY position,rowid"
+    ).bind(list.id).all();
+    const items = result.results || [];
+    const index = items.findIndex((entry) => legacy
+      ? entry.item_type === item.item_type && entry.item_id === item.item_id && !entry.item_ref
+      : entry.item_ref === item.item_ref);
+    const direction = body.direction === "up" ? -1 : body.direction === "down" ? 1 : 0;
+    const other = index + direction;
+    if (index >= 0 && direction && other >= 0 && other < items.length) {
+      const current = items[index], adjacent = items[other];
+      const updatePosition = async (entry, position) => {
+        if (entry.item_ref) {
+          await env.DB.prepare("UPDATE list_items SET position=? WHERE list_id=? AND item_ref=?")
+            .bind(position, list.id, entry.item_ref).run();
+        } else {
+          await env.DB.prepare("UPDATE list_items SET position=? WHERE list_id=? AND item_type=? AND item_id=? AND item_ref IS NULL")
+            .bind(position, list.id, entry.item_type, entry.item_id).run();
+        }
+      };
+      await updatePosition(current, adjacent.position);
+      await updatePosition(adjacent, current.position);
+      await env.DB.prepare("UPDATE lists SET updated_at=datetime('now') WHERE id=?").bind(list.id).run();
+    }
+    return redirect("/" + encodeURIComponent(user.username) + "/list/" + encodeURIComponent(listItemMatch[2]) + "/edit");
+  }
+
+  const diaryUserMatch = path.match(/^\/diary\/([^/]+)$/);
+  if (diaryUserMatch && method === "GET") {
+    const member = await env.DB.prepare("SELECT id,username,display_name,is_private FROM users WHERE username=? COLLATE NOCASE")
+      .bind(decodeURIComponent(diaryUserMatch[1])).first();
+    if (!member || (member.is_private && user?.id !== member.id)) {
+      return page("error", { title: "Diary not found", code: 404, message: "That listening diary could not be found." }, 404, request, user);
+    }
+    const isOwner = user?.id === member.id;
+    const entriesResult = await env.DB.prepare(
+      "SELECT d.*,u.username,u.display_name FROM diary d JOIN users u ON u.id=d.user_id " +
+      "WHERE d.user_id=? " + (isOwner ? "" : "AND d.is_private=0 ") +
+      "ORDER BY d.listened_on DESC,d.id DESC LIMIT 30"
+    ).bind(member.id).all();
+    const entries = await decorateCommunityItems(entriesResult.results || []);
+    return page("worker-diary", {
+      title: (member.display_name || member.username) + "'s listening diary",
+      pageTitle: (member.display_name || member.username) + "'s listening diary",
+      entries, isOwner,
+    }, 200, request, user);
+  }
+
+  if (path === "/diary" && method === "GET") {
+    const entriesResult = await env.DB.prepare(
+      "SELECT d.*,u.username,u.display_name FROM diary d JOIN users u ON u.id=d.user_id " +
+      "WHERE d.is_private=0 ORDER BY d.listened_on DESC,d.id DESC LIMIT 30"
+    ).all();
+    const entries = await decorateCommunityItems(entriesResult.results || []);
+    return page("worker-diary", {
+      title: "Listening diary", pageTitle: "Listening diary", entries, isOwner: false,
+    }, 200, request, user);
+  }
+
+  const watchlistMatch = path.match(/^\/watchlist\/([^/]+)$/);
+  if (watchlistMatch && method === "GET") {
+    const member = await env.DB.prepare("SELECT id,username,display_name,is_private FROM users WHERE username=? COLLATE NOCASE")
+      .bind(decodeURIComponent(watchlistMatch[1])).first();
+    if (!member || (member.is_private && user?.id !== member.id)) {
+      return page("error", { title: "Watchlist not found", code: 404, message: "That want-to-listen list could not be found." }, 404, request, user);
+    }
+    const isOwner = user?.id === member.id;
+    const itemsResult = await env.DB.prepare(
+      "SELECT w.*,m.source AS ref_source,m.external_id FROM watchlist w " +
+      "LEFT JOIN music_refs m ON m.ref_key=w.item_ref WHERE w.user_id=? ORDER BY w.created_at DESC LIMIT 30"
+    ).bind(member.id).all();
+    const items = await decorateCommunityItems(itemsResult.results || []);
+    return page("worker-watchlist", {
+      title: (member.display_name || member.username) + "'s want-to-listen",
+      pageTitle: (member.display_name || member.username) + "'s want-to-listen",
+      items, isOwner,
+    }, 200, request, user);
+  }
+
+  const diaryDeleteMatch = path.match(/^\/diary\/(\d+)\/delete$/);
+  if (diaryDeleteMatch && method === "POST") {
+    if (!user) return authRedirect(path);
+    const entry = await env.DB.prepare("SELECT id FROM diary WHERE id=? AND user_id=?")
+      .bind(Number(diaryDeleteMatch[1]), user.id).first();
+    if (!entry) return response("Diary entry not found.", 404, { "Content-Type": "text/plain; charset=utf-8" });
+    await env.DB.prepare("DELETE FROM diary WHERE id=? AND user_id=?").bind(entry.id, user.id).run();
+    return redirect("/diary/" + encodeURIComponent(user.username));
+  }
+
+  const memberReviewMatch = path.match(/^\/([^/]+)\/review\/(\d+)$/);
+  if (memberReviewMatch && method === "GET") {
+    const review = await env.DB.prepare(
+      "SELECT r.*,u.username,u.display_name,u.avatar FROM reviews r JOIN users u ON u.id=r.user_id " +
+      "WHERE u.username=? COLLATE NOCASE AND r.id=? LIMIT 1"
+    ).bind(decodeURIComponent(memberReviewMatch[1]), Number(memberReviewMatch[2])).first();
+    if (!review || (review.is_private && user?.id !== review.user_id)) {
+      return page("error", { title: "Review not found", code: 404, message: "That review could not be found." }, 404, request, user);
+    }
+    const parsed = review.item_ref ? readRef(review.item_type, review.item_ref) : null;
+    let item = null;
+    if (parsed) {
+      try { item = await fetchDetail(review.item_type, parsed.source, parsed.externalId); }
+      catch (error) { console.error("FIELDER review item metadata unavailable", error?.message || error); }
+    }
+    const [commentRows, likes, liked] = await Promise.all([
+      env.DB.prepare(
+        "SELECT c.id,c.body,c.created_at,u.username,u.display_name,u.avatar FROM comments c " +
+        "JOIN users u ON u.id=c.user_id WHERE c.review_id=? ORDER BY c.created_at ASC"
+      ).bind(review.id).all(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM likes WHERE target_type='review' AND target_id=?").bind(review.id).first(),
+      user ? env.DB.prepare("SELECT 1 AS found FROM likes WHERE user_id=? AND target_type='review' AND target_id=?").bind(user.id, review.id).first() : null,
+    ]);
+    const sourceUrl = item ? "/catalog/" + review.item_type + "/" + parsed.source + "/" + encodeURIComponent(parsed.externalId) : null;
+    return page("worker-review", {
+      title: "Review by " + (review.display_name || review.username),
+      review, item, itemUrl: sourceUrl,
+      comments: commentRows.results || [],
+      likeCount: likes?.n || 0,
+      liked: !!liked,
+    }, 200, request, user);
   }
 
   const memberMatch = path.match(/^\/member\/([^/]+)$/);
@@ -822,7 +1411,8 @@ async function handleFetch(request, env) {
       reviewCount: counts[3]?.n || 0,
       diaryCount: counts[4]?.n || 0,
       lists: counts[5].results || [],
-      reviews: recentReviews.results || [],
+      favorites: await favoritesFor(env.DB, member),
+      reviews: await decorateCommunityItems(recentReviews.results || []),
       isFollowing: !!following,
       isSelf: user?.id === member.id,
     }, 200, request, user);

@@ -15,7 +15,8 @@
     {
       "binding": "DB",
       "database_name": "fielder-community-preview-v2",
-      "database_id": "f9f4ed88-b883-482c-8618-36c0301c0991"
+      "database_id": "f9f4ed88-b883-482c-8618-36c0301c0991",
+      "migrations_dir": "./migrations/d1"
     }
   ],
   "observability": {

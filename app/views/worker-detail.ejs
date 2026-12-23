@@ -28,6 +28,7 @@
           <% if (user) { %>
             <%- h.ratingWidget(kind, item.refKey, myRating, {cls:'lg'}) %>
             <button class="btn btn-sm <%= inWant ? 'is-on' : '' %>" data-watch data-type="<%= kind %>" data-id="<%= item.refKey %>"><span data-label><%= inWant ? 'In your want-to-listen' : 'Want to listen' %></span></button>
+            <button class="btn btn-sm <%= isFavorite ? 'is-on' : '' %>" data-favorite data-type="<%= kind %>" data-id="<%= item.refKey %>"><span data-favorite-label><%= isFavorite ? 'Your favorite' : 'Add to favorites' %></span></button>
             <a class="btn btn-sm" href="#review-form">Review</a>
             <% if (kind !== 'artist') { %><a class="btn btn-sm" href="#diary-form">Log</a><% } %>
             <% if (lists.length) { %><button class="btn btn-sm" data-open-modal="worker-list-modal">Add to list</button><% } %>
@@ -94,7 +95,23 @@
             <div class="review-body"><%= review.body %></div>
             <div class="review-actions">
               <button class="btn btn-sm btn-outline" data-like="review" data-id="<%= review.id %>">Like <%= review.like_count || '' %></button>
+              <a class="btn btn-sm btn-outline" href="/<%= encodeURIComponent(review.username) %>/review/<%= review.id %>">Permalink</a>
             </div>
+            <div class="comment-list" data-comments="<%= review.id %>">
+              <% (review.comments || []).forEach(function (comment) { %>
+                <div class="comment">
+                  <img class="avatar sm" src="<%= comment.avatar || '/static/img/avatar-default.svg' %>" alt="">
+                  <div><div class="comment-meta"><a href="/member/<%= encodeURIComponent(comment.username) %>/"><%= comment.display_name || comment.username %></a></div><div class="comment-body"><%= comment.body %></div></div>
+                </div>
+              <% }); %>
+            </div>
+            <% if (user) { %>
+              <form class="comment-form" data-comment-form="<%= review.id %>">
+                <input type="hidden" name="review_id" value="<%= review.id %>">
+                <input type="text" name="body" maxlength="4000" placeholder="Write a comment…" required>
+                <button class="btn btn-xs btn-outline" type="submit">Comment</button>
+              </form>
+            <% } %>
           </article>
         <% }); %>
       </div>

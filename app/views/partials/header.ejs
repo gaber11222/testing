@@ -52,7 +52,6 @@
             <a href="/watchlist/<%= user.username %>/">Want to listen</a>
             <a href="/settings">Settings</a>
             <a href="/members/">Members</a>
-            <a href="/import">Import from Spotify</a>
             <% if (user.is_admin) { %><div class="sep"></div><a href="/admin">Admin</a><% } %>
             <div class="sep"></div>
             <form action="/signout" method="post"><button class="btn-link" style="background:none;border:0;color:#9ab;padding:8px 16px;font-size:13px;cursor:pointer;font-family:inherit;width:100%;text-align:left">Sign out</button></form>

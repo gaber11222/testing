@@ -1,10 +1,11 @@
 # FIELDER: Cloudflare + live music metadata migration
 
-Status: **in progress — community-only D1 staging dataset populated; application runtime not yet ported or deployed**
+Status: **isolated public Worker preview deployed and smoke-tested; production domain remains unchanged**
+Preview URL: https://fielder-preview.gaber112221122.workers.dev
 Base: `fielder-live-catalog` (the version with the three-note logo)
 Working branch: `migration/cloudflare-live-metadata`
 
-The original UI, live branch, and production data have not been edited. This branch now contains the D1 community schema, a read-only SQLite exporter, and migration tests. A separate FIELDER-only D1 staging database has been populated and verified; no Worker, Pages project, custom domain, DNS record, or production binding has been created.
+The existing FIELDER UI and three-note logo are preserved. The new Worker preview runs independently on the dedicated community-only D1 staging database. The live production branch, production domain/DNS, existing Pages projects, unrelated Workers, and original SQLite source were not modified.
 
 ## Non-negotiable product requirements
 
@@ -18,10 +19,10 @@ The original UI, live branch, and production data have not been edited. This bra
 ## What the current branch does
 
 - `app/lib/music-providers.js` already searches Apple iTunes, MusicBrainz, and Audius. Search results are cached in bounded process memory for short periods, and the module states that it does not request or expose audio streams.
-- Both `app/routes/catalog.js` and `app/routes/external-catalog.js` currently resolve external results through `ExternalCatalog.ensureExternalItem` or the `ensureArtist`, `ensureAlbum`, and `ensureSong` helpers. Those functions write titles, artwork URLs, artist/album rows, and album tracklists into the local SQLite catalog. All external-result paths must be changed to fetch transient provider metadata without catalog writes.
-- `app/lib/external-catalog.js` is another ingestion path: its `ensureArtist`, `ensureAlbum`, and `ensureSong` helpers insert or update catalog records. Do not use these functions for on-demand browsing.
-- The current community tables refer to numeric local catalog IDs through `item_type + item_id`. Ratings, reviews, diary, watchlist, list items, and activity therefore cannot safely switch to external-only records by simply removing the inserts.
-- `better-sqlite3` is synchronous and native. It cannot be carried over unchanged to the Workers runtime. The app also has local filesystem and Puppeteer/Chromium assumptions that need explicit review before deployment.
+- The legacy Express application still contains local catalogue-upsert routes and helpers. The isolated Worker does not load or call those paths; it uses `app/worker-entry.mjs` and the provider-only `fetchDetail` boundary instead.
+- The legacy `app/lib/external-catalog.js` helpers still exist for the untouched local app. They are not imported by the Worker and must not be used for on-demand browsing.
+- Community records preserve their original numeric `item_id` values and gain stable `item_ref` links only where a deterministic provider identity exists. New external actions can use an identifier-only `music_refs` record.
+- The production/local Express app still depends on synchronous native `better-sqlite3`. The Worker runtime uses D1 asynchronous prepared statements and does not import that local database layer.
 
 ## Target architecture
 
@@ -98,18 +99,18 @@ Keep the existing MusicBrainz rate limit (at most one request per second per app
 - Confirm a user can still open their ratings, reviews, diary, lists, and activity after migration.
 - Keep a restorable database snapshot until the migration is accepted.
 
-### Gate 4 — Cloudflare runtime port
-- Replace synchronous `better-sqlite3` access with D1's asynchronous prepared-statement API. Do not build a fake synchronous adapter around D1.
-- Convert affected route handlers and data helpers to async and use parameterized queries.
-- Audit filesystem-dependent code, `multer`, `puppeteer`, and `@sparticuz/chromium`. Remove unused dependencies. If user-uploaded avatars must remain, move only those user-owned uploads to a dedicated R2 bucket; never copy music catalog artwork or audio to R2.
-- Keep passwords, cookie/session signing secrets, and any provider keys in Worker secrets, never in Git.
-- Add structured Worker logs and traces with sensitive data excluded.
+### Gate 4 — Cloudflare runtime port (preview implementation completed)
+- A separate native Fetch Worker entry point now uses D1 asynchronous prepared statements; it does not load Express, `better-sqlite3`, runtime EJS compilation, or the legacy SQLite catalogue.
+- Existing EJS views are compiled ahead of time for Worker-safe rendering; Workers Static Assets serve the original CSS, JavaScript and image files.
+- Authentication, session cookies, ratings, reviews, comments, likes, follows, favorites, diary, watchlist, list CRUD/items, profile and community feeds have Worker routes.
+- Filesystem-dependent admin/import/upload tools are not ported. Avatar changes currently accept an HTTPS image URL; binary uploads are not implemented.
+- Password hashes remain in the existing scrypt format. No API credentials or secrets were added to Git.
 
 ### Gate 5 — isolated preview and release
-- Create new FIELDER-only resources after the connected account's resource inventory can be read through an authorized Cloudflare action.
-- Deploy the preview to a new Worker name and a workers.dev URL first. Do not bind the production custom domain yet.
-- Run smoke and regression tests against the preview, inspect logs, and verify the no-audio rule.
-- Only after acceptance, configure the FIELDER domain and route. Keep all unrelated projects untouched.
+- Created the FIELDER-only D1 database `fielder-community-preview-v2`; the Worker binds only to this database and Workers Static Assets.
+- Deployed Worker `fielder-preview` with `workers_dev: true` to https://fielder-preview.gaber112221122.workers.dev.
+- The deployed version was smoke-tested through the public URL. Health, browse/search/detail, account pages, community pages, static assets, auth guards and no-audio checks passed.
+- The production custom domain and DNS remain deliberately unbound. The preview is public and independent; do not switch the production domain until remaining feature/provider gaps are reviewed.
 
 ## Acceptance tests
 
@@ -166,20 +167,23 @@ A new, separate Cloudflare Worker entry point has now been built on this branch.
 - Worker config: `wrangler.jsonc`, name `fielder-preview`, `workers_dev: true`, D1 binding `DB` to the v2 FIELDER preview database, and static assets from the existing `app/public` folder.
 - Worker entry: `app/worker-entry.mjs`. It implements home, music browse/search, on-demand external detail lookup, sign-in/join/sign-out, rating, review, watchlist, favorites, diary, likes, comments, follows, list-item add, list creation, profile, public lists/reviews/activity, and asset delivery.
 - New EJS views: `worker-detail.ejs`, `worker-search.ejs`, `worker-profile.ejs`, and `worker-list-new.ejs`. The existing shared header/footer are reused; the three-note logo and CSS remain unchanged.
-- Build step: `npm run worker:build` compiles 55 existing/new EJS views into a Worker-safe module before deployment. The generated file is ignored by Git and rebuilt by the Worker scripts.
-- Runtime smoke tests passed on a remote-binding Wrangler preview: health, home, songs/albums/artists browse, search, sign-in/join pages, public lists/reviews/activity, Apple UPC detail + transient tracklist, CSS/JS/favicon delivery, suggestion API, and unauthenticated write protection. All public routes returned HTTP 200 where expected, preserved all three logo notes, and showed no audio/playback capability.
-- Authenticated integration tests against a synthetic account passed 10/10: login using the existing scrypt password format, authenticated detail page, rating, watchlist, diary, review, favorite, create list, profile, and sign-out. The synthetic test account and its dependent rows were then deleted from D1.
-- Local source regression tests still pass: all 12 community tables are row-identical to the source backup; foreign-key checks are clean; no catalog tables are present.
+- Build step: `npm run worker:build` compiles 60 existing/new EJS views into a Worker-safe module before deployment. The generated file is ignored by Git and rebuilt by the Worker scripts.
+- Public deployment: `https://fielder-preview.gaber112221122.workers.dev`, Worker version `c67515fe-3245-4079-a4c8-4fae7fa856cf` at the latest deployment checkpoint. The only bindings are D1 `fielder-community-preview-v2` and Workers Static Assets.
+- Public smoke tests passed through the deployed URL: health, home, songs/albums/artists browse, search, sign-in/join pages, public lists/reviews/activity, Apple UPC detail + transient tracklist, CSS/JS/favicon delivery, suggestion API, and unauthenticated write protection. All checked pages retained the three-note logo and showed no audio/playback capability.
+- Authenticated synthetic-account checks passed for registration, session cookie, profile, settings, avatar URL, password change, rating, watchlist, diary, review, list creation, member search, list/profile display, follow, sign-out and sign-in. The temporary account was deleted; D1 user/rating/review/diary/activity/list counts returned to their original baselines.
+- Local source regression tests still pass: all 12 community tables are row-identical to the source backup; foreign-key checks are clean; no catalogue tables are present.
 - `wrangler deploy --dry-run --config wrangler.jsonc` bundles successfully with only the FIELDER v2 D1 database and the Workers Static Assets binding.
+- Community summary pages do not fan out into provider lookup calls; they link to on-demand detail pages so provider rate limits do not stall the feed.
 
-This is now an **isolated Worker preview implementation**, not yet a public deployment. The live site and existing Cloudflare resources remain untouched. Before deploying publicly, complete the final source review and commit these files to this branch; then deploy only the new `fielder-preview` Worker to its `workers.dev` URL and verify it externally.
+This is a **public isolated Worker preview**, not yet the production-domain cutover. The live production site and existing Cloudflare resources remain untouched.
 
-### Remaining limitations before/after the preview URL
+### Remaining limitations after the preview URL
 
-- The existing production Express app and its SQLite-backed `app/routes/*` files remain in place for the original app. The new Worker entry point is the independent D1 runtime; not every legacy page/module has been ported. Diary/list detail/history views and some older profile/activity interactions need additional work after this safe initial preview.
-- The old catalog-backed pages/routes must not be exposed as Worker fallback routes. Only the new live-provider detail routes are valid for music records.
-- User-upload storage, image upload handling and legacy admin/import tools are not included in this Worker preview; these must be audited before production cutover.
-- No production custom domain, DNS route, or binding has been configured. The preview must be kept separate until the remaining feature gaps are closed and a release check is completed.
+- Admin tools and history-import tools are not ported. The genres page is a lightweight search entry point, not a locally stored taxonomy.
+- Avatar changes accept an HTTPS image URL; file uploads are not implemented in the Worker preview.
+- Old music records with no deterministic external reference keep their legacy numeric IDs and remain unresolved. They are not auto-matched by title.
+- MusicBrainz may reject some Worker-originated traffic; Apple iTunes search/UPC lookup is the verified metadata path for the public preview sample. Provider failures do not erase D1 community records.
+- No production custom domain, DNS route, or binding has been configured. The preview must remain separate until these gaps and current provider terms/rate limits are reviewed for the production release.
 
 ## Protected Cloudflare resources
 

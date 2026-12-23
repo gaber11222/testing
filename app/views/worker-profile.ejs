@@ -16,11 +16,32 @@
           <span><strong><%= reviewCount %></strong> reviews</span>
           <span><strong><%= diaryCount %></strong> diary entries</span>
         </div>
+        <div class="flex wrap" style="gap:8px;margin-top:12px">
+          <a class="btn btn-sm btn-outline" href="/diary/<%= encodeURIComponent(member.username) %>">Listening diary</a>
+          <a class="btn btn-sm btn-outline" href="/watchlist/<%= encodeURIComponent(member.username) %>">Want to listen</a>
+          <a class="btn btn-sm btn-outline" href="/lists">Browse lists</a>
+        </div>
         <% if (user && !isSelf) { %>
           <button class="btn btn-green" data-follow="<%= member.id %>"><%= isFollowing ? 'Following' : 'Follow' %></button>
         <% } %>
       </div>
     </div>
+
+    <% if (favorites.length) { %>
+      <div class="section-head" style="margin-top:28px"><h2>Favorites</h2></div>
+      <div class="grid cols-3">
+        <% favorites.forEach(function (favorite) { %>
+          <article class="card">
+            <a class="poster <%= favorite.kind === 'artist' ? 'round' : '' %>" href="<%= favorite.itemUrl %>">
+              <img loading="lazy" src="<%= favorite.image || '/static/img/empty.svg' %>" alt="<%= favorite.title %>">
+            </a>
+            <div class="card-meta"><span class="card-title"><a href="<%= favorite.itemUrl %>"><%= favorite.title %></a></span>
+              <div class="card-sub"><%= favorite.kind %></div>
+            </div>
+          </article>
+        <% }); %>
+      </div>
+    <% } %>
 
     <div class="section-head"><h2>Lists</h2><a href="/lists">Browse lists</a></div>
     <% if (!lists.length) { %><div class="empty"><strong>No public lists yet</strong></div><% } %>
@@ -28,7 +49,7 @@
       <% lists.forEach(function (list) { %>
         <article class="card panel">
           <div class="card-meta">
-            <span class="card-title"><%= list.title %></span>
+            <span class="card-title"><a href="/<%= encodeURIComponent(member.username) %>/list/<%= encodeURIComponent(list.slug) %>/"><%= list.title %></a></span>
             <div class="card-sub"><%= list.description || '' %></div>
           </div>
         </article>

@@ -1,17 +1,17 @@
 <%- include('partials/header') %>
 <div class="page"><div class="container-narrow">
   <h1 class="page-title">API</h1>
-  <p class="page-sub">Read-only JSON endpoints for the FIELDER catalog</p>
+  <p class="page-sub">Read-only JSON endpoints for live music metadata and community ratings</p>
   <div class="panel">
     <h3>GET /api/v1/items</h3>
-    <p class="small muted">Query parameters: <code>type</code> (song, album, artist), <code>q</code>, <code>limit</code> (max 100), <code>offset</code>.</p>
+    <p class="small muted">Search connected music sources on demand. Query parameters: <code>type</code> (song, album, artist), <code>q</code> (required for discovery), <code>limit</code> (max 100), <code>offset</code>. Results are not added to a local music catalogue.</p>
     <pre style="background:#14181c;padding:12px;border-radius:4px;overflow:auto;font-size:12px;color:#9ab">curl https://your-fielder-host/api/v1/items?type=album&q=radiohead&limit=10</pre>
     <h3 style="margin-top:20px">GET /api/v1/ratings</h3>
-    <p class="small muted">Aggregate ratings for a type: <code>?type=song</code>.</p>
+    <p class="small muted">Aggregate ratings keyed by stable external item reference for a type: <code>?type=song</code>.</p>
     <h3 style="margin-top:20px">GET /api/suggest?q=…</h3>
     <p class="small muted">Type-ahead suggestions used by the search box.</p>
     <h3 style="margin-top:20px">Authenticated endpoints</h3>
-    <p class="small muted"><code>POST /api/rate</code>, <code>POST /api/like</code>, <code>POST /api/follow</code>, <code>POST /api/watchlist</code>, <code>POST /api/comment</code>, <code>POST /api/diary</code>, <code>POST /api/list/add</code>. These use the browser session cookie.</p>
+    <p class="small muted"><code>POST /api/rate</code>, <code>POST /api/like</code>, <code>POST /api/follow</code>, <code>POST /api/watchlist</code>, <code>POST /api/comment</code>, <code>POST /api/diary</code>, <code>POST /api/list/add</code>. These use the browser session cookie. No endpoint returns audio, previews or playback URLs.</p>
   </div>
 </div></div>
 <%- include('partials/footer') %>

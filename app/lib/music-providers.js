@@ -81,7 +81,7 @@ function musicBrainzJson(url) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     try {
       return await fetchJson(url, {
-        headers: { 'User-Agent': 'FIELDER/1.0 (https://fielder.pages.dev)' },
+        headers: { 'User-Agent': 'FIELDER/1.0 (https://github.com/gaber11222/testing)' },
         ttl: 10 * 60 * 1000,
       });
     } finally {

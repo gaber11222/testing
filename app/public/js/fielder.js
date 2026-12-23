@@ -145,6 +145,21 @@
     } catch (err) { if (err.message !== 'auth') toast(err.message, true); }
   });
 
+  /* ---------- favorites ---------- */
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-favorite]');
+    if (!btn) return;
+    e.preventDefault();
+    try {
+      const r = await post('/api/favorite', { item_type: btn.dataset.type, item_id: btn.dataset.id });
+      const selected = !!r.value;
+      btn.classList.toggle('is-on', selected);
+      const label = $('[data-favorite-label]', btn);
+      if (label) label.textContent = selected ? 'Your favorite' : 'Add to favorites';
+      toast(selected ? 'Added to your favorites' : 'Removed from favorites');
+    } catch (err) { if (err.message !== 'auth') toast(err.message || 'Could not update favorite', true); }
+  });
+
   /* ---------- modals ---------- */
   window.openModal = function (id) {
     const m = document.getElementById(id);
