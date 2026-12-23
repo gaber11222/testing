@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const C = require('../app/lib/providers/common');
+const Wikidata = require('../app/lib/providers/wikidata');
 
 function item(kind, source, id, title, artistName, extra = {}) {
   return C.makeItem(kind, source, id, title, artistName, extra);
@@ -52,5 +53,36 @@ const beatlesOriginal = item('song', 'itunes', '701', 'Hey Jude', 'The Beatles',
 const djEdit = item('song', 'audius', '702', 'The Beatles: Hey Jude DJ Edit', 'DJ Rafe', { duration: 430 });
 const anchored = C.merge([djEdit, beatlesArtist, beatlesOriginal], 'The Beatles Hey Jude');
 assert.equal(anchored.find(x => x.kind === 'song').external_id, '701', 'exactly credited artist outranks a DJ edit');
+
+
+// Wikidata item typing is verified from class/identifier statements rather than
+// treating every matching label as a song recording.
+function wdEntity(qid, classes = [], claims = {}) {
+  return {
+    id: qid,
+    labels: { en: { value: 'Test entity' } },
+    descriptions: { en: { value: 'Test description' } },
+    claims: Object.assign({
+      P31: classes.map(id => ({ mainsnak: { datavalue: { value: { id } } } })),
+    }, claims),
+  };
+}
+assert.equal(Wikidata.classify(wdEntity('Q1', ['Q7302866'])), 'song', 'audio track is a song recording');
+assert.equal(Wikidata.classify(wdEntity('Q2', ['Q55850593'])), 'song', 'vocal track is a song recording');
+assert.equal(Wikidata.classify(wdEntity('Q3', ['Q55850643'])), 'song', 'instrumental track is a song recording');
+assert.equal(Wikidata.classify(wdEntity('Q4', ['Q2088357'])), 'artist', 'musical ensemble is an artist');
+assert.equal(Wikidata.classify(wdEntity('Q5', ['Q639669'])), 'artist', 'musician is an artist');
+assert.equal(Wikidata.classify(wdEntity('Q6', ['Q482994'])), 'album', 'album class is an album');
+assert.equal(Wikidata.classify(wdEntity('Q7', ['Q105543609'])), 'work', 'musical work is not a recording');
+
+const performerEntity = wdEntity('Q8', ['Q7302866'], {
+  P175: [{ mainsnak: { datavalue: { value: { id: 'Q1299' } } } }],
+  P4404: [{ mainsnak: { datavalue: { value: '12345678-1234-1234-1234-123456789012' } } }],
+});
+const performerSong = Wikidata.toItem({ id: 'Q8', label: 'Hey Jude' }, performerEntity, {
+  Q1299: { labels: { en: { value: 'The Beatles' } } },
+});
+assert.equal(performerSong.artistName, 'The Beatles', 'Wikidata performer label populates artist name');
+assert.equal(performerSong.artistUrl, '/catalog/artist/wikidata/Q1299?title=The%20Beatles', 'performer has a resolvable artist URL');
 
 console.log('External search tests passed: Arabic folding, variants, ranking, duplicate rules, artist identity.');
