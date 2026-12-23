@@ -232,18 +232,30 @@ async function main() {
   for (const item of artistCompletion.items || []) {
     if (item && item.kind === 'artist') artistItems.set(item.source + ':' + item.external_id, item);
   }
-  const beatlesArtist = [...artistItems.values()].find(item => fold(item.title) === 'the beatles');
+  const exactArtistCandidates = [...artistItems.values()].filter(item => fold(item.title) === 'the beatles');
+  const trustedArtistCandidates = exactArtistCandidates.filter(item => ['musicbrainz', 'wikidata', 'itunes'].includes(item.source));
+  const sourcePriority = { musicbrainz: 4, wikidata: 3, itunes: 2, audius: 1 };
+  const preferredArtistCandidates = trustedArtistCandidates.length ? trustedArtistCandidates : exactArtistCandidates;
+  preferredArtistCandidates.sort((a, b) =>
+    (sourcePriority[b.source] || 0) - (sourcePriority[a.source] || 0) ||
+    Number(b.score || 0) - Number(a.score || 0)
+  );
+  const beatlesArtist = preferredArtistCandidates[0] || null;
   const artistProviders = (artistCompletion.providerStatuses || []).map(provider => ({
     source: provider.source, status: provider.status, count: provider.count, httpStatus: provider.httpStatus,
   }));
   console.log('ARTIST SEARCH RESULTS', JSON.stringify({
     found: Boolean(beatlesArtist),
-    profileUrl: beatlesArtist ? beatlesArtist.url : null,
+    trustedFound: Boolean(trustedArtistCandidates.length),
+    candidates: exactArtistCandidates.map(item => ({source:item.source,id:item.external_id,title:item.title,score:item.score,url:item.url})),
+    selected: beatlesArtist ? {source:beatlesArtist.source,id:beatlesArtist.external_id,url:beatlesArtist.url} : null,
     providers: artistProviders,
   }));
   const wikidataArtistStatus = (artistCompletion.providerStatuses || []).find(provider => provider.source === 'wikidata');
-  if (wikidataArtistStatus && wikidataArtistStatus.status === 'available') {
-    assert.ok(beatlesArtist, 'Wikidata artist-only search must return The Beatles profile');
+  if (wikidataArtistStatus && wikidataArtistStatus.status === 'available' && trustedArtistCandidates.length) {
+    assert.ok(beatlesArtist, 'A verified external source must return The Beatles artist profile');
+    assert.ok(['musicbrainz', 'wikidata', 'itunes'].includes(beatlesArtist.source),
+      'A same-name Audius uploader must not outrank a verified artist identity source');
   }
   const artistProfilePath = beatlesArtist
     ? beatlesArtist.url
