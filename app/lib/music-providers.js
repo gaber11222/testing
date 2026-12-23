@@ -87,6 +87,7 @@ function titleFocusedQuery(query){
   }
   let split=words.length===2?1:Math.floor(words.length/2);
   if(words[0].toLowerCase()==='the'&&words.length>=4)split=2;
+  else if(words.length>=6)split=1;
   const candidate=words.slice(split).join(' ');
   return candidate.length>=2?candidate:'';
 }
@@ -183,4 +184,4 @@ function providerStatus(){
   return {musicbrainz:MusicBrainz.status(),cache:'bounded in-memory only'};
 }
 module.exports={searchMusic,searchMusicFast,searchMusicAdditional,lookupExternal,fallbackDetail,fallbackByMusicBrainzId,providerStatus,
-  sourceLabel:C.sourceLabel,fold:C.fold};
+  sourceLabel:C.sourceLabel,fold:C.fold,titleFocusedQuery};
