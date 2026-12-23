@@ -373,7 +373,7 @@
     all.forEach(function (node) { grid.appendChild(node); });
   }
 
-  var params = new URLSearchParams({ q: <%- JSON.stringify(q).replace(/</g, '\\u003c') %>, fastCount: String(<%- JSON.stringify(results.length) %>) });
+  var params = new URLSearchParams({ q: <%- JSON.stringify(q).replace(/</g, '\\u003c') %>, fastCount: String(<%- JSON.stringify(fastResultCount) %>) });
   <% if (type) { %>params.set('type', <%- JSON.stringify(type) %>);<% } %>
   progress.textContent = 'Searching additional sources…';
   stateBox.textContent = '';
