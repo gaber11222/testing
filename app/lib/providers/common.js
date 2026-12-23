@@ -99,7 +99,9 @@ function artwork(url) {
     const u=new URL(url);
     if(u.protocol!=='https:')return null;
     if(/(^|\.)mzstatic\.com$/i.test(u.hostname)){
-      u.pathname=u.pathname.replace(/\/\d{2,4}x\d{2,4}bb(?=\.|$)/i,'/600x600bb');
+      u.pathname=u.pathname
+        .replace(/\/\d{2,4}x\d{2,4}bb(?=\.|$)/i,'/600x600bb')
+        .replace(/\/\d{2,4}x\d{2,4}(-\d+)(?=\.|$)/i,'/600x600$1');
     }
     return u.toString();
   }catch{return null;}
