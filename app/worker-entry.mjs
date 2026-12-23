@@ -1007,6 +1007,7 @@ async function handleFetch(request, env) {
   if (path === "/api/search/stream" && method === "GET") {
     const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
     const requestedType = String(url.searchParams.get("type") || "");
+    const fastCount = Math.max(0, Math.min(100, Number.parseInt(url.searchParams.get("fastCount") || "0", 10) || 0));
     const types = requestedType && SOURCE_BY_KIND[requestedType]
       ? [requestedType]
       : ["song", "album", "artist"];
@@ -1022,7 +1023,7 @@ async function handleFetch(request, env) {
         (async () => {
           emit("start", { query: q });
           try {
-            const result = await Providers.searchMusicAdditional(q, { types }, (update) => {
+            const result = await Providers.searchMusicAdditional(q, { types, fastCount }, (update) => {
               emit("provider", {
                 sourceStatus: update.sourceStatus,
                 providerStatuses: update.providerStatuses,
