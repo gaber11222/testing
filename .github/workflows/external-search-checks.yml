@@ -1,0 +1,42 @@
+name: Verify FIELDER external search
+"on":
+  push:
+    branches:
+      - search/external-metadata-v2
+    paths:
+      - 'app/**'
+      - 'tests/external-search.test.js'
+      - '.github/workflows/external-search-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out FIELDER
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install dependencies
+        run: npm ci --prefix app
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+      - name: Build Cloudflare Worker templates
+        run: npm run worker:build --prefix app
+      - name: Check Worker and provider JavaScript
+        run: |
+          node --check app/worker-entry.mjs
+          node --check app/lib/music-providers.js
+          for file in app/lib/providers/*.js; do node --check "$file"; done
+      - name: Run multilingual matching tests
+        run: node tests/external-search.test.js
+      - name: Check whitespace and patch errors
+        run: git diff HEAD^ --check
