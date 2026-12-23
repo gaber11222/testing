@@ -30,14 +30,13 @@ function toItem(row,e){
   const aliases=Object.values(e.aliases||{}).flatMap(x=>(x||[]).map(y=>y.value).filter(Boolean));
   const id=e.id||row.id;
   const mbid=kind==='song'?values(e,P.RECORDING)[0]:kind==='album'?values(e,P.GROUP)[0]:kind==='artist'?values(e,P.ARTIST)[0]:values(e,P.WORK)[0];
-  const image=values(e,P.IMAGE)[0];
   const year=values(e,P.DATE)[0]?.time?.replace(/^\+/,'').slice(0,4);
   const sourceUrl='https://www.wikidata.org/wiki/'+id;
   if(kind==='work')return {kind:'work',item_type:'work',source:'wikidata',sourceLabel:'Wikidata',external_id:id,title,artistName,sub:artistName,year,image:null,aliases,musicbrainzId:mbid||null,sourceUrl,url:sourceUrl,refKey:null,score:0};
   const performerId=values(e,P.PERFORMER).map(x=>x?.id).find(Boolean)||null;
   const item=C.makeItem(kind,'wikidata',id,title,artistName,{
-    image:image?'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(image)+'?width=600':null,
-    year,aliases,sourceUrl,artistId:performerId,artistSource:'wikidata'
+    // Commons artwork may have mixed licenses; don't display it without a verified per-file license.
+    image:null,year,aliases,sourceUrl,artistId:performerId,artistSource:'wikidata'
   });
   if(item){item.wikidataDescription=description;item.musicbrainzId=mbid||null;item.aliases=aliases;}
   return item;
