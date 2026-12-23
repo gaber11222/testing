@@ -41,4 +41,16 @@ const artistTwo = item('artist', 'audius', 'artist-2', 'Phoenix', '');
 const artists = C.merge([artistOne, artistTwo], 'Phoenix');
 assert.equal(artists.length, 2, 'same artist name alone is not enough to merge artists');
 
+// Alternative names returned by Wikidata must contribute to search relevance.
+const aliasItem = item('song', 'wikidata', 'Q700', 'يا طير', 'فيروز', { aliases: ['Ya Teir', 'Ya Tayr'] });
+assert.ok(C.score(aliasItem, 'Ya Tayr') > 70, 'alternate script/title aliases are searchable');
+
+// A resolved artist entity anchors the song ranking; uploads that merely mention
+// the artist in their title (DJ edits/covers) remain visible but are demoted.
+const beatlesArtist = item('artist', 'wikidata', 'Q1299', 'The Beatles', '');
+const beatlesOriginal = item('song', 'itunes', '701', 'Hey Jude', 'The Beatles', { duration: 431 });
+const djEdit = item('song', 'audius', '702', 'The Beatles: Hey Jude DJ Edit', 'DJ Rafe', { duration: 430 });
+const anchored = C.merge([djEdit, beatlesArtist, beatlesOriginal], 'The Beatles Hey Jude');
+assert.equal(anchored.find(x => x.kind === 'song').external_id, '701', 'exactly credited artist outranks a DJ edit');
+
 console.log('External search tests passed: Arabic folding, variants, ranking, duplicate rules, artist identity.');
