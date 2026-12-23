@@ -746,7 +746,10 @@ var require_wikidata = __commonJS({
       const second = words.slice(split).join(" ");
       const title = C.hasArabic(raw) ? first : second;
       const artist = C.hasArabic(raw) ? second : first;
-      return [...new Set([raw, title, artist].filter((x) => x.length >= 2))];
+      const normalizedTitle = C.fold(title);
+      const normalizationChangesLetters = title.toLocaleLowerCase() !== normalizedTitle;
+      const third = normalizationChangesLetters ? normalizedTitle : artist;
+      return [...new Set([raw, title, third].filter((x) => x.length >= 2))].slice(0, 3);
     }
     __name(searchTerms, "searchTerms");
     async function search(query, kind, { limit = 15 } = {}) {
@@ -811,11 +814,37 @@ var require_wikidata = __commonJS({
     __name(search, "search");
     async function lookup(id) {
       const u = new URL("https://www.wikidata.org/w/api.php");
-      for (const [k, v] of Object.entries({ action: "wbgetentities", ids: String(id), props: "labels|descriptions|aliases|claims", languages: "en|ar", format: "json" })) u.searchParams.set(k, v);
-      const d = await wikidataJson(u, { ttl: 3e5, timeoutMs: 6500 });
-      return d.entities?.[String(id)] || null;
+      for (const [key, value] of Object.entries({
+        action: "wbgetentities",
+        ids: String(id),
+        props: "labels|descriptions|aliases|claims",
+        languages: "en|ar",
+        format: "json",
+        maxlag: "5"
+      })) u.searchParams.set(key, value);
+      const data = await wikidataJson(u, { ttl: 3e5, timeoutMs: 6500 });
+      return data.entities?.[String(id)] || null;
     }
     __name(lookup, "lookup");
+    async function toItemWithPerformers(row, entity) {
+      const ids = [...new Set(values(entity, P.PERFORMER).map(qid).filter(Boolean))].slice(0, 25);
+      let performerEntities = {};
+      if (ids.length) {
+        const u = new URL("https://www.wikidata.org/w/api.php");
+        for (const [key, value] of Object.entries({
+          action: "wbgetentities",
+          ids: ids.join("|"),
+          props: "labels",
+          languages: "en|ar",
+          format: "json",
+          maxlag: "5"
+        })) u.searchParams.set(key, value);
+        const data = await wikidataJson(u, { ttl: 3e5, timeoutMs: 6500 });
+        performerEntities = data.entities || {};
+      }
+      return toItem(row, entity, performerEntities);
+    }
+    __name(toItemWithPerformers, "toItemWithPerformers");
     async function byMusicBrainz(id, kind) {
       const p = { song: P.RECORDING, album: P.GROUP, artist: P.ARTIST }[kind];
       if (!p) return null;
@@ -827,10 +856,10 @@ var require_wikidata = __commonJS({
       const qid2 = d.results?.bindings?.[0]?.item?.value?.split("/").pop();
       if (!qid2) return null;
       const entity = await lookup(qid2);
-      return entity ? toItem({ id: qid2, label: val(entity.labels?.en) || val(entity.labels?.ar) }, entity) : null;
+      return entity ? toItemWithPerformers({ id: qid2, label: val(entity.labels?.en) || val(entity.labels?.ar) }, entity) : null;
     }
     __name(byMusicBrainz, "byMusicBrainz");
-    module.exports = { search, lookup, byMusicBrainz, classify, toItem, searchTerms };
+    module.exports = { search, lookup, byMusicBrainz, classify, toItem, toItemWithPerformers, searchTerms };
   }
 });
 
@@ -1040,7 +1069,7 @@ var require_music_providers = __commonJS({
         const entity = await Wikidata.lookup(id);
         if (!entity) return null;
         const label = entity.labels?.en?.value || entity.labels?.ar?.value || "";
-        const item = Wikidata.toItem({ id: String(id), label }, entity);
+        const item = await Wikidata.toItemWithPerformers({ id: String(id), label }, entity);
         return item && item.kind === kind ? item : null;
       }
       throw new Error("Unsupported music source");
@@ -1048,29 +1077,30 @@ var require_music_providers = __commonJS({
     __name(lookupExternal, "lookupExternal");
     async function fallbackDetail(kind, context = {}) {
       if (!context.title) return null;
-      const query = [context.title, context.artist].filter(Boolean).join(" ");
-      for (const country of ["eg", "us"]) {
-        try {
-          const rows = await Apple.search(query, kind, { limit: 50, country });
-          const match = rows.find((x) => {
-            const t = C.fold(x.title), want = C.fold(context.title), a = C.fold(x.artistName), artist = C.fold(context.artist);
-            const exactTitle = !!t && !!want && (t === want || t.includes(want) || want.includes(t));
-            const exactArtist = !artist || a === artist;
-            const exactVariant = C.variantTags(x.title).join("|") === C.variantTags(context.title).join("|");
-            const exactDuration = !context.duration || !x.duration || Math.abs(Number(x.duration) - Number(context.duration)) <= 2;
-            const exactYear = !context.year || !x.year || String(x.year).slice(0, 4) === String(context.year).slice(0, 4);
-            return exactTitle && exactArtist && exactVariant && exactDuration && exactYear;
-          });
-          if (match) return match;
-        } catch (_) {
-        }
+      const query = String(context.title).trim();
+      const country = C.hasArabic(query) ? "eg" : "us";
+      try {
+        const rows = await Apple.search(query, kind, { limit: 50, country });
+        const match = rows.find((x) => {
+          const title = C.fold(x.title), want = C.fold(context.title);
+          const artist = C.fold(x.artistName), expectedArtist = C.fold(context.artist);
+          const exactTitle = !!title && !!want && (title === want || title.includes(want) || want.includes(title));
+          const exactArtist = !expectedArtist || artist === expectedArtist;
+          const exactVariant = C.variantTags(x.title).join("|") === C.variantTags(context.title).join("|");
+          const exactDuration = !context.duration || !x.duration || Math.abs(Number(x.duration) - Number(context.duration)) <= 2;
+          const exactYear = !context.year || !x.year || String(x.year).slice(0, 4) === String(context.year).slice(0, 4);
+          return exactTitle && exactArtist && exactVariant && exactDuration && exactYear;
+        });
+        if (match) return match;
+      } catch (_) {
       }
       if (kind === "song") {
         try {
-          const rows = await Audius.search(query, "song", { limit: 25 });
+          const rows = await Audius.search([context.artist, context.title].filter(Boolean).join(" "), "song", { limit: 25 });
           return rows.find((x) => {
-            const t = C.fold(x.title), want = C.fold(context.title), a = C.fold(x.artistName), artist = C.fold(context.artist);
-            return !!t && !!want && (t === want || t.includes(want) || want.includes(t)) && (!artist || a === artist) && C.variantTags(x.title).join("|") === C.variantTags(context.title).join("|");
+            const title = C.fold(x.title), want = C.fold(context.title);
+            const artist = C.fold(x.artistName), expectedArtist = C.fold(context.artist);
+            return !!title && !!want && (title === want || title.includes(want) || want.includes(title)) && (!expectedArtist || artist === expectedArtist) && C.variantTags(x.title).join("|") === C.variantTags(context.title).join("|");
           }) || null;
         } catch (_) {
         }
