@@ -181,6 +181,23 @@ function sameArtist(a,b) {
 
 function merge(items,query) {
   const rows=items.map(x=>({...x,score:score(x,query)}));
+  const artistProfiles=rows.filter(x=>x.kind==='artist'&&x.external_id&&x.source);
+  // Resolve a song/album's displayed artist to a real artist entity only
+  // when the credited name matches that profile or one of its supplied aliases.
+  for(const row of rows){
+    if(!['song','album'].includes(row.kind)||row.artistUrl||!row.artistName)continue;
+    const credited=fold(row.artistName);
+    const profile=artistProfiles.find(candidate=>
+      fold(candidate.title)===credited ||
+      (candidate.aliases||[]).some(alias=>fold(alias)===credited)
+    );
+    if(profile){
+      row.artistId=profile.external_id;
+      row.artistSource=profile.source;
+      row.artistUrl='/catalog/artist/'+profile.source+'/'+encodeURIComponent(profile.external_id)+
+        '?title='+encodeURIComponent(profile.title||row.artistName);
+    }
+  }
   const artistAnchors=rows.filter(x=>x.kind==='artist')
     .map(x=>({name:fold(x.title),aliases:(x.aliases||[]).map(fold),match:Math.max(overlap(query,x.title),...((x.aliases||[]).map(alias=>overlap(query,alias))))}))
     .filter(x=>x.name&&x.match>=0.38)
