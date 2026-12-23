@@ -361,7 +361,10 @@ function normalizedProviderDetail(item, kind, identitySource, identityId) {
   const storedSource = identitySource === "upc" ? "itunes_upc" : identitySource;
   return {
     title: String(item.title), artistName: String(item.artistName || item.sub || ""),
-    artistUrl: item.artistUrl || null, image: safeArtwork(item.image),
+    artistUrl: item.artistUrl || (item.artistName || item.sub
+      ? "/search?q=" + encodeURIComponent(item.artistName || item.sub) + "&type=artist"
+      : null),
+    image: safeArtwork(item.image),
     year: item.year || "", duration: Number(item.duration || 0),
     trackCount: Number(item.trackCount || 0),
     tracks: Array.isArray(item.tracks) ? item.tracks.map((track) => ({
@@ -381,7 +384,8 @@ function normalizedProviderDetail(item, kind, identitySource, identityId) {
 function contextOnlyDetail(kind, source, externalId, context) {
   if (!context || !context.title) return null;
   return {
-    title: String(context.title), artistName: String(context.artist || ""), artistUrl: null,
+    title: String(context.title), artistName: String(context.artist || ""),
+    artistUrl: context.artist ? "/search?q=" + encodeURIComponent(context.artist) + "&type=artist" : null,
     image: null, year: String(context.year || ""), duration: Number(context.duration || 0),
     trackCount: 0, tracks: [], albums: [], songs: [], genres: [],
     sourceUrl: source === "musicbrainz" ? (kind === "song" ? "https://musicbrainz.org/recording/" + externalId : kind === "album" ? "https://musicbrainz.org/release-group/" + externalId : "https://musicbrainz.org/artist/" + externalId) : null,
