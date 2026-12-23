@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+// Verify artist credits remain navigable even when the provider omits an artist identifier.
+
 // Smoke test run is deliberately re-triggered after manual preview deployment.
 
 // Verify that a Wikidata vocal-track description resolves the credited artist.
