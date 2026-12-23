@@ -165,10 +165,15 @@ async function main() {
 
   const exactSlowBeatles = results.find(item =>
     item.kind === 'song' &&
+    item.source === 'wikidata' &&
     fold(item.title) === 'hey jude' &&
     fold(item.artistName) === 'the beatles' &&
     !(item.variants || []).length
   );
+  const wikidataStatus = (completion.providerStatuses || []).find(provider => provider.source === 'wikidata');
+  if (wikidataStatus && wikidataStatus.status === 'available') {
+    assert.ok(exactSlowBeatles, 'Wikidata must keep the exact Hey Jude vocal track with The Beatles performer credit');
+  }
   console.log('PROVIDER RESULTS', JSON.stringify({
     count: results.length,
     state: completion.resultState,
