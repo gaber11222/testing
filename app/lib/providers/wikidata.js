@@ -34,7 +34,11 @@ function toItem(row,e){
   const year=values(e,P.DATE)[0]?.time?.replace(/^\+/,'').slice(0,4);
   const sourceUrl='https://www.wikidata.org/wiki/'+id;
   if(kind==='work')return {kind:'work',item_type:'work',source:'wikidata',sourceLabel:'Wikidata',external_id:id,title,artistName,sub:artistName,year,image:null,aliases,musicbrainzId:mbid||null,sourceUrl,url:sourceUrl,refKey:null,score:0};
-  const item=C.makeItem(kind,'wikidata',id,title,artistName,{image:image?'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(image)+'?width=600':null,year,aliases,sourceUrl});
+  const performerId=values(e,P.PERFORMER).map(x=>x?.id).find(Boolean)||null;
+  const item=C.makeItem(kind,'wikidata',id,title,artistName,{
+    image:image?'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(image)+'?width=600':null,
+    year,aliases,sourceUrl,artistId:performerId,artistSource:'wikidata'
+  });
   if(item){item.wikidataDescription=description;item.musicbrainzId=mbid||null;item.aliases=aliases;}
   return item;
 }
