@@ -74,8 +74,12 @@ async function fallbackDetail(kind,context={}){
       const rows=await Apple.search(query,kind,{limit:50,country});
       const match=rows.find(x=>{
         const t=C.fold(x.title),want=C.fold(context.title),a=C.fold(x.artistName),artist=C.fold(context.artist);
-        return !!t&&!!want&&(t===want||t.includes(want)||want.includes(t))&&
-          (!artist||a===artist)&&C.variantTags(x.title).join('|')===C.variantTags(context.title).join('|');
+        const exactTitle=!!t&&!!want&&(t===want||t.includes(want)||want.includes(t));
+        const exactArtist=!artist||a===artist;
+        const exactVariant=C.variantTags(x.title).join('|')===C.variantTags(context.title).join('|');
+        const exactDuration=!context.duration||!x.duration||Math.abs(Number(x.duration)-Number(context.duration))<=2;
+        const exactYear=!context.year||!x.year||String(x.year).slice(0,4)===String(context.year).slice(0,4);
+        return exactTitle&&exactArtist&&exactVariant&&exactDuration&&exactYear;
       });
       if(match)return match;
     }catch(_){}
