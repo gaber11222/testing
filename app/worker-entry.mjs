@@ -146,6 +146,11 @@ async function ensureMusicRef(db, parsed) {
   ).bind(parsed.refKey, parsed.kind, parsed.storedSource, parsed.externalId).run();
 }
 
+async function hasMusicRef(db, parsed) {
+  return !!(await db.prepare("SELECT 1 AS found FROM music_refs WHERE ref_key=? LIMIT 1")
+    .bind(parsed.refKey).first());
+}
+
 async function getStats(db) {
   const results = await Promise.all([
     db.prepare("SELECT COUNT(*) AS n FROM users").first(),
@@ -660,6 +665,10 @@ async function handleFetch(request, env) {
     }
     if (!item) return page("error", { title: "Not found", code: 404, message: "This music record could not be found." }, 404, request, user);
     const db = env.DB;
+    const verifiedRef = canonicalRef(kind, source, externalId);
+    if (user && item.metadataVerified !== false && verifiedRef) {
+      await ensureMusicRef(db, verifiedRef);
+    }
     const summary = await ratingSummary(db, kind, item.refKey);
     const reviews = await reviewsFor(db, item.refKey, user?.id);
     const myRatingRow = user
@@ -753,7 +762,7 @@ async function handleFetch(request, env) {
     return redirect("/", { "Set-Cookie": clearSessionCookie(secure) });
   }
 
-  const reviewMatch = path.match(/^\/catalog\/(song|album|artist)\/(itunes|upc|musicbrainz|audius)\/([^/]+)\/review$/);
+  const reviewMatch = path.match(/^\/catalog\/(song|album|artist)\/(itunes|upc|musicbrainz|audius|wikidata)\/([^/]+)\/review$/);
   if (reviewMatch && method === "POST") {
     if (!user) return authRedirect(path);
     const kind = reviewMatch[1];
@@ -762,7 +771,7 @@ async function handleFetch(request, env) {
     const parsed = canonicalRef(kind, source, externalId);
     if (!parsed) return response("Invalid music reference.", 400, { "Content-Type": "text/plain; charset=utf-8" });
     const body = await parseBody(request);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     const reviewBody = String(body.body || "").trim().slice(0, 4000);
     if (!reviewBody) return redirect("/catalog/" + kind + "/" + source + "/" + encodeURIComponent(externalId) + "#review-form");
     const isPrivate = body.is_private ? 1 : 0;
@@ -786,7 +795,7 @@ async function handleFetch(request, env) {
     const parsed = readRef(kind, body.item_id || body.item_ref);
     const rating = Math.round((Number(body.rating) || 0) * 2) / 2;
     if (!parsed || rating < 0 || rating > 5) return json({ error: "Invalid rating or music reference" }, 400);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     if (rating === 0) {
       await env.DB.prepare("DELETE FROM ratings WHERE user_id=? AND item_ref=?").bind(user.id, parsed.refKey).run();
       await env.DB.prepare("UPDATE reviews SET rating=NULL WHERE user_id=? AND item_ref=?").bind(user.id, parsed.refKey).run();
@@ -809,7 +818,7 @@ async function handleFetch(request, env) {
     const kind = String(body.item_type || "");
     const parsed = readRef(kind, body.item_id || body.item_ref);
     if (!parsed) return json({ error: "Invalid music reference" }, 400);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     const exists = await env.DB.prepare("SELECT 1 AS found FROM watchlist WHERE user_id=? AND item_ref=?")
       .bind(user.id, parsed.refKey).first();
     if (exists) {
@@ -829,7 +838,7 @@ async function handleFetch(request, env) {
     const kind = String(body.item_type || "");
     const parsed = readRef(kind, body.item_id || body.item_ref);
     if (!parsed) return json({ error: "Invalid music reference" }, 400);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     const column = { song: "favorite_song_ref", album: "favorite_album_ref", artist: "favorite_artist_ref" }[kind];
     const row = await env.DB.prepare("SELECT " + column + " AS current FROM users WHERE id=?").bind(user.id).first();
     const value = row?.current === parsed.refKey ? null : parsed.refKey;
@@ -846,7 +855,7 @@ async function handleFetch(request, env) {
     if (!listId || !parsed) return json({ error: "Invalid list or music reference" }, 400);
     const list = await env.DB.prepare("SELECT id FROM lists WHERE id=? AND user_id=?").bind(listId, user.id).first();
     if (!list) return json({ error: "List not found" }, 404);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     const maxRow = await env.DB.prepare("SELECT MAX(position) AS max_position FROM list_items WHERE list_id=?").bind(listId).first();
     const position = Number(maxRow?.max_position || 0) + 1;
     const result = await env.DB.prepare("INSERT OR IGNORE INTO list_items (list_id,item_type,item_id,item_ref,position) VALUES (?,?,NULL,?,?)")
@@ -921,7 +930,7 @@ async function handleFetch(request, env) {
     if (!parsed || !["song", "album"].includes(kind)) return json({ error: "Invalid music reference" }, 400);
     const listenedOn = String(body.listened_on || new Date().toISOString().slice(0, 10));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(listenedOn)) return json({ error: "Invalid date" }, 400);
-    await ensureMusicRef(env.DB, parsed);
+    if (!(await hasMusicRef(env.DB, parsed))) return json({ error: "Open a verified music detail page before saving this item." }, 409);
     const ratingValue = Number(body.rating || 0);
     const rating = ratingValue >= 0.5 && ratingValue <= 5 ? Math.round(ratingValue * 2) / 2 : null;
     const result = await env.DB.prepare(
