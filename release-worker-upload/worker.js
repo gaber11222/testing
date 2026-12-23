@@ -617,7 +617,7 @@ var require_wikidata = __commonJS({
           error.retryAfter = String(Math.ceil((wikidataCooldownUntil - Date.now()) / 1e3));
           throw error;
         }
-        const wait = Math.max(0, 350 - (Date.now() - lastWikidataAt));
+        const wait = Math.max(0, 1e3 - (Date.now() - lastWikidataAt));
         if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
         try {
           return await C.fetchJson(url, options);
@@ -5810,9 +5810,11 @@ var require_worker_templates_generated = __commonJS({
         __append(escapeFn(kind === "artist" ? "round" : ""));
         __append('">\n        <div class="poster ');
         __append(escapeFn(kind === "artist" ? "round" : ""));
-        __append('">\n          <img src="');
+        __append('">\n          <img loading="eager" decoding="async" src="');
         __append(escapeFn(item.image || (kind === "artist" ? "/static/img/empty-artist.svg" : "/static/img/empty.svg")));
-        __append('" alt="');
+        __append(`" onerror="this.onerror=null;this.src='`);
+        __append(escapeFn(kind === "artist" ? "/static/img/empty-artist.svg" : "/static/img/empty.svg"));
+        __append(`'" alt="`);
         __append(escapeFn(item.title));
         __append('">\n        </div>\n      </div>\n      <div class="item-main">\n        <h1 class="item-title">');
         __append(escapeFn(item.title));
@@ -5828,7 +5830,18 @@ var require_worker_templates_generated = __commonJS({
           __append('\n          <div class="item-subtitle">');
           __append(escapeFn(kind === "song" ? "Song" : "Album"));
           __append(" by ");
-          __append(escapeFn(item.artistName));
+          if (item.artistUrl) {
+            ;
+            __append('<a href="');
+            __append(escapeFn(item.artistUrl));
+            __append('">');
+            __append(escapeFn(item.artistName));
+            __append("</a>");
+          } else {
+            ;
+            __append(escapeFn(item.artistName));
+          }
+          ;
           __append("</div>\n        ");
         }
         ;
