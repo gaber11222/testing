@@ -44,7 +44,7 @@ async function searchAll(query,{country='eg',limit=50}={}){
     }
     if(row.artistId&&!artists.has(String(row.artistId))){
       const item=C.makeItem('artist','itunes',row.artistId,row.artistName,'',{
-        image:row.artworkUrl100,sourceUrl:row.artistViewUrl
+        image:null,sourceUrl:row.artistViewUrl
       });
       if(item)artists.set(String(row.artistId),item);
     }
