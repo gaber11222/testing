@@ -137,7 +137,7 @@ async function lookupExternal(source,kind,id){
     const entity=await Wikidata.lookup(id);
     if(!entity)return null;
     const label=entity.labels?.en?.value||entity.labels?.ar?.value||'';
-    const item=Wikidata.toItem({id:String(id),label},entity);
+    const item=await Wikidata.toItemWithPerformers({id:String(id),label},entity);
     return item&&item.kind===kind?item:null;
   }
   throw new Error('Unsupported music source');
@@ -145,28 +145,30 @@ async function lookupExternal(source,kind,id){
 
 async function fallbackDetail(kind,context={}){
   if(!context.title)return null;
-  const query=[context.title,context.artist].filter(Boolean).join(' ');
-  for(const country of ['eg','us']){
-    try{
-      const rows=await Apple.search(query,kind,{limit:50,country});
-      const match=rows.find(x=>{
-        const t=C.fold(x.title),want=C.fold(context.title),a=C.fold(x.artistName),artist=C.fold(context.artist);
-        const exactTitle=!!t&&!!want&&(t===want||t.includes(want)||want.includes(t));
-        const exactArtist=!artist||a===artist;
-        const exactVariant=C.variantTags(x.title).join('|')===C.variantTags(context.title).join('|');
-        const exactDuration=!context.duration||!x.duration||Math.abs(Number(x.duration)-Number(context.duration))<=2;
-        const exactYear=!context.year||!x.year||String(x.year).slice(0,4)===String(context.year).slice(0,4);
-        return exactTitle&&exactArtist&&exactVariant&&exactDuration&&exactYear;
-      });
-      if(match)return match;
-    }catch(_){}
-  }
+  const query=String(context.title).trim();
+  const country=C.hasArabic(query)?'eg':'us';
+  try{
+    const rows=await Apple.search(query,kind,{limit:50,country});
+    const match=rows.find(x=>{
+      const title=C.fold(x.title),want=C.fold(context.title);
+      const artist=C.fold(x.artistName),expectedArtist=C.fold(context.artist);
+      const exactTitle=!!title&&!!want&&(title===want||title.includes(want)||want.includes(title));
+      const exactArtist=!expectedArtist||artist===expectedArtist;
+      const exactVariant=C.variantTags(x.title).join('|')===C.variantTags(context.title).join('|');
+      const exactDuration=!context.duration||!x.duration||Math.abs(Number(x.duration)-Number(context.duration))<=2;
+      const exactYear=!context.year||!x.year||String(x.year).slice(0,4)===String(context.year).slice(0,4);
+      return exactTitle&&exactArtist&&exactVariant&&exactDuration&&exactYear;
+    });
+    if(match)return match;
+  }catch(_){}
   if(kind==='song'){
     try{
-      const rows=await Audius.search(query,'song',{limit:25});
+      const rows=await Audius.search([context.artist,context.title].filter(Boolean).join(' '),'song',{limit:25});
       return rows.find(x=>{
-        const t=C.fold(x.title),want=C.fold(context.title),a=C.fold(x.artistName),artist=C.fold(context.artist);
-        return !!t&&!!want&&(t===want||t.includes(want)||want.includes(t))&&(!artist||a===artist)&&
+        const title=C.fold(x.title),want=C.fold(context.title);
+        const artist=C.fold(x.artistName),expectedArtist=C.fold(context.artist);
+        return !!title&&!!want&&(title===want||title.includes(want)||want.includes(title))&&
+          (!expectedArtist||artist===expectedArtist)&&
           C.variantTags(x.title).join('|')===C.variantTags(context.title).join('|');
       })||null;
     }catch(_){}
