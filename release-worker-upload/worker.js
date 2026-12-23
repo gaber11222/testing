@@ -51,7 +51,8 @@ var require_common = __commonJS({
       const defs = [
         ["live", /\blive\b|مباشر|حي(?:ه)?/],
         ["remix", /\bremix(?:ed)?\b|ريمكس|ريميكس/],
-        ["cover", /\bcover\b/],
+        ["cover", /\bcover\b|كوفر/],
+        ["dj-edit", /\bdj[ -]?edit\b|\bdisc jockey edit\b/],
         ["mashup", /\bmash[ -]?up\b/],
         ["acoustic", /\bacoustic\b/],
         ["demo", /\bdemo\b/],
@@ -726,58 +727,86 @@ var require_wikidata = __commonJS({
     __name(toItem, "toItem");
     async function searchLang(query, lang, limit) {
       const u = new URL("https://www.wikidata.org/w/api.php");
-      for (const [k, v] of Object.entries({ action: "wbsearchentities", search: query, language: lang, uselang: lang, format: "json", limit: Math.min(15, limit) })) u.searchParams.set(k, String(v));
+      for (const [k, v] of Object.entries({ action: "wbsearchentities", search: query, language: lang, uselang: lang, format: "json", maxlag: "5", limit: Math.min(15, limit) })) u.searchParams.set(k, String(v));
       const d = await wikidataJson(u, { ttl: 12e4, timeoutMs: 6e3 });
       return d.search || [];
     }
     __name(searchLang, "searchLang");
+    function searchTerms(query, kind) {
+      const raw = String(query || "").trim();
+      if (kind === "artist") return [raw].filter((x) => x.length >= 2);
+      const words = raw.split(/\s+/).filter(Boolean);
+      if (words.length < 2) return [raw].filter((x) => x.length >= 2);
+      let split;
+      if (C.hasArabic(raw)) split = Math.ceil(words.length / 2);
+      else if (words[0].toLowerCase() === "the" && words.length >= 4) split = 2;
+      else if (words.length >= 6) split = 1;
+      else split = Math.floor(words.length / 2);
+      const first = words.slice(0, split).join(" ");
+      const second = words.slice(split).join(" ");
+      const title = C.hasArabic(raw) ? first : second;
+      const artist = C.hasArabic(raw) ? second : first;
+      return [...new Set([raw, title, artist].filter((x) => x.length >= 2))];
+    }
+    __name(searchTerms, "searchTerms");
     async function search(query, kind, { limit = 15 } = {}) {
-      const primary = C.hasArabic(query) ? "ar" : "en", secondary = primary === "ar" ? "en" : "ar";
-      const words = String(query).trim().split(/\s+/).filter(Boolean);
-      const terms = [String(query).trim()];
-      if (words.length === 2) terms.push(words[0], words[1]);
-      else if (words.length >= 3) {
-        const split = Math.max(1, Math.ceil(words.length / 2));
-        terms.push(words.slice(0, split).join(" "), words.slice(split).join(" "));
-      }
+      const primary = C.hasArabic(query) ? "ar" : "en";
+      const secondary = primary === "ar" ? "en" : "ar";
+      const terms = searchTerms(query, kind);
       const found = /* @__PURE__ */ new Map();
       let unavailable = null;
-      for (const term of [...new Set(terms)].slice(0, 3)) {
+      for (const term of terms.slice(0, 3)) {
         try {
           for (const row of await searchLang(term, primary, limit)) found.set(row.id, row);
-        } catch (e) {
-          unavailable = e;
+        } catch (error) {
+          unavailable = error;
           break;
         }
       }
       if (found.size < 4) {
         try {
           for (const row of await searchLang(String(query), secondary, limit)) found.set(row.id, row);
-        } catch (e) {
-          unavailable = unavailable || e;
+        } catch (error) {
+          unavailable = unavailable || error;
         }
       }
       if (!found.size && unavailable) throw unavailable;
-      const rows = [...found.values()].slice(0, 20);
+      const rows = [...found.values()].slice(0, 50);
       if (!rows.length) return [];
-      const ids = rows.map((x) => x.id);
+      const ids = rows.map((row) => row.id);
       const u = new URL("https://www.wikidata.org/w/api.php");
-      for (const [k, v] of Object.entries({ action: "wbgetentities", ids: ids.join("|"), props: "labels|descriptions|aliases|claims", languages: "en|ar", format: "json" })) u.searchParams.set(k, v);
-      const d = await wikidataJson(u, { ttl: 12e4, timeoutMs: 6500 });
-      const entities = d.entities || {};
-      const performerIds = [...new Set(rows.flatMap((row) => values(entities[row.id] || {}, P.PERFORMER).map(qid).filter(Boolean)))].filter((id) => !entities[id]).slice(0, 25);
+      for (const [key, value] of Object.entries({
+        action: "wbgetentities",
+        ids: ids.join("|"),
+        props: "labels|descriptions|aliases|claims",
+        languages: "en|ar",
+        format: "json",
+        maxlag: "5"
+      })) u.searchParams.set(key, value);
+      const data = await wikidataJson(u, { ttl: 12e4, timeoutMs: 6500 });
+      const entities = data.entities || {};
+      const performerIds = [...new Set(rows.flatMap(
+        (row) => values(entities[row.id] || {}, P.PERFORMER).map(qid).filter(Boolean)
+      ))].filter((id) => !entities[id]).slice(0, 25);
       let performerEntities = {};
       if (performerIds.length) {
         try {
           const performerUrl = new URL("https://www.wikidata.org/w/api.php");
-          for (const [k, v] of Object.entries({ action: "wbgetentities", ids: performerIds.join("|"), props: "labels", languages: "en|ar", format: "json" })) performerUrl.searchParams.set(k, v);
+          for (const [key, value] of Object.entries({
+            action: "wbgetentities",
+            ids: performerIds.join("|"),
+            props: "labels",
+            languages: "en|ar",
+            format: "json",
+            maxlag: "5"
+          })) performerUrl.searchParams.set(key, value);
           const performerData = await wikidataJson(performerUrl, { ttl: 12e4, timeoutMs: 6e3 });
           performerEntities = performerData.entities || {};
         } catch (error) {
           console.warn("Wikidata performer labels unavailable", error?.message || error);
         }
       }
-      return rows.map((r) => toItem(r, entities[r.id] || {}, performerEntities)).filter((x) => x && (!kind || x.kind === kind || kind === "song" && x.kind === "work"));
+      return rows.map((row) => toItem(row, entities[row.id] || {}, performerEntities)).filter((item) => item && (!kind || item.kind === kind || kind === "song" && item.kind === "work"));
     }
     __name(search, "search");
     async function lookup(id) {
@@ -801,7 +830,7 @@ var require_wikidata = __commonJS({
       return entity ? toItem({ id: qid2, label: val(entity.labels?.en) || val(entity.labels?.ar) }, entity) : null;
     }
     __name(byMusicBrainz, "byMusicBrainz");
-    module.exports = { search, lookup, byMusicBrainz, classify, toItem };
+    module.exports = { search, lookup, byMusicBrainz, classify, toItem, searchTerms };
   }
 });
 
@@ -882,8 +911,9 @@ var require_music_providers = __commonJS({
       const types = (options.types?.length ? options.types : ["song", "album", "artist"]).filter((x) => ["song", "album", "artist"].includes(x));
       const all = types.length > 1;
       const jobs = [];
-      if (types.length > 1) jobs.push(["apple", () => Apple.searchAll(q, { limit: 50, country: C.hasArabic(q) ? "eg" : "us" })]);
-      else for (const kind of types) jobs.push(["apple", () => Apple.search(q, kind, { limit: 50, country: "eg" })]);
+      const appleQuery = types.length === 1 && types[0] === "artist" ? q : titleFocusedQuery(q) || q;
+      if (types.length > 1) jobs.push(["apple", () => Apple.searchAll(appleQuery, { limit: 50, country: C.hasArabic(q) ? "eg" : "us" })]);
+      else for (const kind of types) jobs.push(["apple", () => Apple.search(appleQuery, kind, { limit: 50, country: C.hasArabic(q) ? "eg" : "us" })]);
       const mbKind = all ? "song" : types[0];
       jobs.push(["musicbrainz", () => MusicBrainz.search(q, mbKind, { limit: 40 })]);
       jobs.push(["wikidata", () => Wikidata.search(q, all ? null : types[0], { limit: 15 })]);
@@ -927,8 +957,9 @@ var require_music_providers = __commonJS({
       if (q.length < 2) return { query: q, items: [], providerStatuses: [], resultState: "empty_query" };
       const types = (options.types?.length ? options.types : ["song", "album", "artist"]).filter((x) => ["song", "album", "artist"].includes(x));
       const jobs = [];
-      if (types.length > 1) jobs.push(["apple", () => Apple.searchAll(q, { limit: 50, country: C.hasArabic(q) ? "eg" : "us" })]);
-      else jobs.push(["apple", () => Apple.search(q, types[0] || "song", { limit: 50, country: C.hasArabic(q) ? "eg" : "us" })]);
+      const appleQuery = types.length === 1 && types[0] === "artist" ? q : titleFocusedQuery(q) || q;
+      if (types.length > 1) jobs.push(["apple", () => Apple.searchAll(appleQuery, { limit: 50, country: C.hasArabic(q) ? "eg" : "us" })]);
+      else jobs.push(["apple", () => Apple.search(appleQuery, types[0] || "song", { limit: 50, country: C.hasArabic(q) ? "eg" : "us" })]);
       const settled = await Promise.allSettled(jobs.map(([, run]) => run()));
       const providerStatuses = [], items = [];
       settled.forEach((r, i) => {
@@ -975,12 +1006,6 @@ var require_music_providers = __commonJS({
       const mbKind = all ? "song" : types[0] || "song";
       jobs.push(["musicbrainz", () => MusicBrainz.search(q, mbKind, { limit: 40 })]);
       jobs.push(["wikidata", () => Wikidata.search(q, all ? null : types[0], { limit: 15 })]);
-      if (Number(options.fastCount || 0) < 2) {
-        const focused = titleFocusedQuery(q);
-        if (focused && C.fold(focused) !== C.fold(q)) {
-          jobs.push(["apple_title_fallback", () => types.length === 1 ? Apple.search(focused, types[0], { limit: 40, country: C.hasArabic(q) ? "eg" : "us" }) : Apple.searchAll(focused, { limit: 40, country: C.hasArabic(q) ? "eg" : "us" })]);
-        }
-      }
       if (types.includes("song")) jobs.push(["audius_tracks", () => Audius.search(q, "song", { limit: 25 })]);
       if (types.includes("artist")) jobs.push(["audius_artists", () => Audius.search(q, "artist", { limit: 15 })]);
       if (types.includes("song")) jobs.push(["internet_archive", () => InternetArchive.search(q, { limit: 8 })]);
@@ -6926,12 +6951,12 @@ var require_worker_templates_generated = __commonJS({
 
   function tags(value) {
     var s = fold(value);
-    return ['live','remix','cover','mashup','acoustic','demo','instrumental','radio-edit','remaster','karaoke']
+    return ['live','remix','cover','dj-edit','mashup','acoustic','demo','instrumental','radio-edit','remaster','karaoke']
       .filter(function (tag) {
         var re = {
           live: /\\blive\\b|\u0645\u0628\u0627\u0634\u0631|\u062D\u064A\u0647?/,
           remix: /\\bremix(?:ed)?\\b|\u0631\u064A\u0645\u0643\u0633|\u0631\u064A\u0645\u064A\u0643\u0633/,
-          cover: /\\bcover\\b/, mashup: /\\bmash[ -]?up\\b/,
+          cover: /\\bcover\\b|\u0643\u0648\u0641\u0631/, 'dj-edit': /\\bdj[ -]?edit\\b|\\bdisc jockey edit\\b/, mashup: /\\bmash[ -]?up\\b/,
           acoustic: /\\bacoustic\\b/, demo: /\\bdemo\\b/,
           instrumental: /\\binstrumental\\b/, 'radio-edit': /\\bradio edit\\b/,
           remaster: /\\bremaster(?:ed)?\\b/, karaoke: /\\bkaraoke\\b/
