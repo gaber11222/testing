@@ -77,7 +77,7 @@
                 data-variants="<%= (item.variants || []).join('|') %>"
                 data-score="<%= item.score || 0 %>">
                 <a class="poster <%= item.kind === 'artist' ? 'round' : '' %>" href="<%= item.url %>">
-                  <img loading="lazy" decoding="async" src="<%= item.image || (item.kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt="<%= item.title %>">
+                  <img loading="lazy" decoding="async" src="<%= item.image || (item.kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" onerror="this.onerror=null;this.src='<%= item.kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg' %>'" alt="<%= item.title %>">
                 </a>
                 <div class="card-meta">
                   <span class="card-title"><a href="<%= item.url %>"><%= item.title %></a></span>
