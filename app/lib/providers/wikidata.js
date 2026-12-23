@@ -52,7 +52,10 @@ async function search(query,kind,{limit=15}={}){
   const words=String(query).trim().split(/\s+/).filter(Boolean);
   const terms=[String(query).trim()];
   if(words.length===2)terms.push(words[0],words[1]);
-  else if(words.length>=3){terms.push(words.slice(0,-1).join(' '),words.slice(0,2).join(' '));}
+  else if(words.length>=3){
+    const split=Math.max(1,Math.ceil(words.length/2));
+    terms.push(words.slice(0,split).join(' '),words.slice(split).join(' '));
+  }
   const found=new Map();let unavailable=null;
   for(const term of [...new Set(terms)].slice(0,3)){
     try{for(const row of await searchLang(term,primary,limit))found.set(row.id,row);}
