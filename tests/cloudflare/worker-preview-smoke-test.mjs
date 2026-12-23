@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+// Verify that a Wikidata vocal-track description resolves the credited artist.
+
 // Live preview smoke tests are run only after the latest manually published bundle is active.
 
 const base = process.env.FIELDER_PREVIEW_URL || 'https://fielder-preview.gaber112221122.workers.dev';
