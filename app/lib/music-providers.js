@@ -21,8 +21,9 @@ async function searchMusic(query,options={}){
   const types=(options.types?.length?options.types:['song','album','artist']).filter(x=>['song','album','artist'].includes(x));
   const all=types.length>1;
   const jobs=[];
-  if(types.length>1)jobs.push(['apple',()=>Apple.searchAll(q,{limit:50,country:C.hasArabic(q)?'eg':'us'})]);
-  else for(const kind of types)jobs.push(['apple',()=>Apple.search(q,kind,{limit:50,country:'eg'})]);
+  const appleQuery=types.length===1&&types[0]==='artist'?q:(titleFocusedQuery(q)||q);
+  if(types.length>1)jobs.push(['apple',()=>Apple.searchAll(appleQuery,{limit:50,country:C.hasArabic(q)?'eg':'us'})]);
+  else for(const kind of types)jobs.push(['apple',()=>Apple.search(appleQuery,kind,{limit:50,country:C.hasArabic(q)?'eg':'us'})]);
   // MusicBrainz is rate-limited to one request/second; keep one independent query
   // for the main requested type rather than serially blocking the other providers.
   const mbKind=all?'song':types[0];
@@ -60,8 +61,9 @@ async function searchMusicFast(query,options={}){
   if(q.length<2)return {query:q,items:[],providerStatuses:[],resultState:'empty_query'};
   const types=(options.types?.length?options.types:['song','album','artist']).filter(x=>['song','album','artist'].includes(x));
   const jobs=[];
-  if(types.length>1)jobs.push(['apple',()=>Apple.searchAll(q,{limit:50,country:C.hasArabic(q)?'eg':'us'})]);
-  else jobs.push(['apple',()=>Apple.search(q,types[0]||'song',{limit:50,country:C.hasArabic(q)?'eg':'us'})]);
+  const appleQuery=types.length===1&&types[0]==='artist'?q:(titleFocusedQuery(q)||q);
+  if(types.length>1)jobs.push(['apple',()=>Apple.searchAll(appleQuery,{limit:50,country:C.hasArabic(q)?'eg':'us'})]);
+  else jobs.push(['apple',()=>Apple.search(appleQuery,types[0]||'song',{limit:50,country:C.hasArabic(q)?'eg':'us'})]);
   const settled=await Promise.allSettled(jobs.map(([,run])=>run()));
   const providerStatuses=[],items=[];
   settled.forEach((r,i)=>{
@@ -104,14 +106,6 @@ async function searchMusicAdditional(query,options={},onProvider=()=>{}){
   const mbKind=all?'song':(types[0]||'song');
   jobs.push(['musicbrainz',()=>MusicBrainz.search(q,mbKind,{limit:40})]);
   jobs.push(['wikidata',()=>Wikidata.search(q,all?null:types[0],{limit:15})]);
-  if(Number(options.fastCount||0)<2){
-    const focused=titleFocusedQuery(q);
-    if(focused&&C.fold(focused)!==C.fold(q)){
-      jobs.push(['apple_title_fallback',()=>types.length===1
-        ? Apple.search(focused,types[0],{limit:40,country:C.hasArabic(q)?'eg':'us'})
-        : Apple.searchAll(focused,{limit:40,country:C.hasArabic(q)?'eg':'us'})]);
-    }
-  }
   if(types.includes('song'))jobs.push(['audius_tracks',()=>Audius.search(q,'song',{limit:25})]);
   if(types.includes('artist'))jobs.push(['audius_artists',()=>Audius.search(q,'artist',{limit:15})]);
   if(types.includes('song'))jobs.push(['internet_archive',()=>InternetArchive.search(q,{limit:8})]);
