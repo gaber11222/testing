@@ -1,0 +1,87 @@
+'use strict';
+const C=require('./common');
+const P={INSTANCE:'P31',ARTIST:'P434',WORK:'P435',GROUP:'P436',RECORDING:'P4404',PERFORMER:'P175',DATE:'P577',IMAGE:'P18'};
+const SONG_RECORDING='Q55850593',SONG_WORK='Q105543609',ALBUM='Q482994',GROUP='Q639669',HUMAN='Q5';
+function values(e,p){return (e?.claims?.[p]||[]).map(x=>x?.mainsnak?.datavalue?.value).filter(x=>x!==undefined);}
+function qid(v){return v&&typeof v==='object'?v.id:null;}
+function val(v){return v&&typeof v==='object'?v.value||'':'';}
+function descArtist(desc){
+  for(const re of [/\b(?:performed|sung|recorded)\s+by\s+(.+?)(?:[;,]|$)/i,/(?:من أداء|بصوت|غناء)\s+(.+?)(?:[،؛,]|$)/]){
+    const m=String(desc||'').match(re);if(m)return m[1].trim();
+  }return '';
+}
+function classify(e){
+  const cls=values(e,P.INSTANCE).map(qid);
+  if(values(e,P.RECORDING).length||cls.includes(SONG_RECORDING))return 'song';
+  if(values(e,P.GROUP).length||cls.includes(ALBUM))return 'album';
+  if(values(e,P.ARTIST).length||cls.includes(GROUP))return 'artist';
+  if(values(e,P.WORK).length||cls.includes(SONG_WORK))return 'work';
+  if(cls.includes(HUMAN)&&values(e,'P106').length){
+    const d=C.fold(val(e.descriptions?.en)||val(e.descriptions?.ar));
+    if(/\b(singer|musician|rapper|composer|songwriter|مطرب|مغني|ملحن|موسيقار)\b/.test(d))return 'artist';
+  }
+  return null;
+}
+function toItem(row,e){
+  const kind=classify(e);if(!kind)return null;
+  const title=row.label||val(e.labels?.en)||val(e.labels?.ar)||'';
+  const description=val(e.descriptions?.en)||val(e.descriptions?.ar);
+  const artistName=descArtist(description);
+  const aliases=Object.values(e.aliases||{}).flatMap(x=>(x||[]).map(y=>y.value).filter(Boolean));
+  const id=e.id||row.id;
+  const mbid=kind==='song'?values(e,P.RECORDING)[0]:kind==='album'?values(e,P.GROUP)[0]:kind==='artist'?values(e,P.ARTIST)[0]:values(e,P.WORK)[0];
+  const image=values(e,P.IMAGE)[0];
+  const year=values(e,P.DATE)[0]?.time?.replace(/^\+/,'').slice(0,4);
+  const sourceUrl='https://www.wikidata.org/wiki/'+id;
+  if(kind==='work')return {kind:'work',item_type:'work',source:'wikidata',sourceLabel:'Wikidata',external_id:id,title,artistName,sub:artistName,year,image:null,aliases,musicbrainzId:mbid||null,sourceUrl,url:sourceUrl,refKey:null,score:0};
+  const item=C.makeItem(kind,'wikidata',id,title,artistName,{image:image?'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(image)+'?width=600':null,year,aliases,sourceUrl});
+  if(item){item.wikidataDescription=description;item.musicbrainzId=mbid||null;item.aliases=aliases;}
+  return item;
+}
+async function searchLang(query,lang,limit){
+  const u=new URL('https://www.wikidata.org/w/api.php');
+  for(const [k,v] of Object.entries({action:'wbsearchentities',search:query,language:lang,uselang:lang,format:'json',limit:Math.min(15,limit)}))u.searchParams.set(k,String(v));
+  const d=await C.fetchJson(u,{ttl:120000,timeoutMs:6000});
+  return d.search||[];
+}
+async function search(query,kind,{limit=15}={}){
+  const primary=C.hasArabic(query)?'ar':'en',secondary=primary==='ar'?'en':'ar';
+  const words=String(query).trim().split(/\s+/).filter(Boolean);
+  const terms=[String(query).trim()];
+  if(words.length===2)terms.push(words[0],words[1]);
+  else if(words.length>=3){terms.push(words.slice(0,-1).join(' '),words.slice(0,2).join(' '));}
+  const found=new Map();let unavailable=null;
+  for(const term of [...new Set(terms)].slice(0,3)){
+    try{for(const row of await searchLang(term,primary,limit))found.set(row.id,row);}
+    catch(e){unavailable=e;break;}
+  }
+  if(found.size<4){
+    try{for(const row of await searchLang(String(query),secondary,limit))found.set(row.id,row);}
+    catch(e){unavailable=unavailable||e;}
+  }
+  if(!found.size&&unavailable)throw unavailable;
+  const rows=[...found.values()].slice(0,20);
+  if(!rows.length)return [];
+  const ids=rows.map(x=>x.id);
+  const u=new URL('https://www.wikidata.org/w/api.php');
+  for(const [k,v] of Object.entries({action:'wbgetentities',ids:ids.join('|'),props:'labels|descriptions|aliases|claims',languages:'en|ar',format:'json'}))u.searchParams.set(k,v);
+  const d=await C.fetchJson(u,{ttl:120000,timeoutMs:6500});
+  return rows.map(r=>toItem(r,d.entities?.[r.id]||{})).filter(x=>x&&(!kind||x.kind===kind||(kind==='song'&&x.kind==='work')));
+}
+async function lookup(id){
+  const u=new URL('https://www.wikidata.org/w/api.php');
+  for(const [k,v] of Object.entries({action:'wbgetentities',ids:String(id),props:'labels|descriptions|aliases|claims',languages:'en|ar',format:'json'}))u.searchParams.set(k,v);
+  const d=await C.fetchJson(u,{ttl:300000,timeoutMs:6500});
+  return d.entities?.[String(id)]||null;
+}
+async function byMusicBrainz(id,kind){
+  const p={song:P.RECORDING,album:P.GROUP,artist:P.ARTIST}[kind];if(!p)return null;
+  const sparql='SELECT ?item WHERE { ?item wdt:'+p+' "'+String(id).replace(/[^a-f0-9-]/gi,'')+'" . } LIMIT 1';
+  const u=new URL('https://query.wikidata.org/sparql');u.searchParams.set('query',sparql);u.searchParams.set('format','json');
+  const d=await C.fetchJson(u,{headers:{Accept:'application/sparql-results+json'},ttl:300000,timeoutMs:6500});
+  const qid=d.results?.bindings?.[0]?.item?.value?.split('/').pop();
+  if(!qid)return null;
+  const entity=await lookup(qid);
+  return entity?toItem({id:qid,label:val(entity.labels?.en)||val(entity.labels?.ar)},entity):null;
+}
+module.exports={search,lookup,byMusicBrainz,classify,toItem};
