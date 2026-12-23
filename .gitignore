@@ -9,6 +9,9 @@ data/fielder.db-shm
 data/fielder.db-wal
 
 .preview/
+.wrangler/
+.cloudflare-private/
+*.community-private.sql
 node_modules/
 data/seed-log.txt
 data/import-log.txt
