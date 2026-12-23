@@ -7,11 +7,9 @@ const Wikidata=require('./providers/wikidata');
 const InternetArchive=require('./providers/internet-archive');
 
 function status(source,rows,error){
-  const label=source.startsWith('musicbrainz_')
-    ? 'MusicBrainz — '+({recordings:'recordings',albums:'albums',artists:'artists'}[source.slice('musicbrainz_'.length)]||'')
-    : source.startsWith('audius_')
-      ? 'Audius — '+({tracks:'tracks',artists:'artists'}[source.slice('audius_'.length)]||'')
-      : C.sourceLabel(source);
+  const label=source.startsWith('audius_')
+    ? 'Audius — '+({tracks:'tracks',artists:'artists'}[source.slice('audius_'.length)]||'')
+    : C.sourceLabel(source);
   return {source,label,status:error?'unavailable':rows?.length?'available':'no_results',
     count:rows?.length||0,message:error?String(error.message||'Unavailable').slice(0,160):null,
     httpStatus:error?.status||null,retryAfter:error?.retryAfter||null};
@@ -83,14 +81,11 @@ async function searchMusicAdditional(query,options={},onProvider=()=>{}){
   const types=(options.types?.length?options.types:['song','album','artist']).filter(x=>['song','album','artist'].includes(x));
   const all=types.length>1;
   const jobs=[];
-  if(all){
-    if(types.includes('song'))jobs.push(['musicbrainz_recordings',()=>MusicBrainz.search(q,'song',{limit:40})]);
-    if(types.includes('album'))jobs.push(['musicbrainz_albums',()=>MusicBrainz.search(q,'album',{limit:30})]);
-    if(types.includes('artist'))jobs.push(['musicbrainz_artists',()=>MusicBrainz.search(q,'artist',{limit:25})]);
-  }else{
-    const mbKind=types[0]||'song';
-    jobs.push(['musicbrainz',()=>MusicBrainz.search(q,mbKind,{limit:40})]);
-  }
+  // At most one MusicBrainz request per search. Search the selected entity
+  // when a type filter is active, otherwise use recordings; Apple and Wikidata
+  // cover the additional entity types without exceeding MusicBrainz limits.
+  const mbKind=all?'song':(types[0]||'song');
+  jobs.push(['musicbrainz',()=>MusicBrainz.search(q,mbKind,{limit:40})]);
   jobs.push(['wikidata',()=>Wikidata.search(q,all?null:types[0],{limit:15})]);
   if(types.includes('song'))jobs.push(['audius_tracks',()=>Audius.search(q,'song',{limit:25})]);
   if(types.includes('artist'))jobs.push(['audius_artists',()=>Audius.search(q,'artist',{limit:15})]);
