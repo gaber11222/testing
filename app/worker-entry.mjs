@@ -626,6 +626,10 @@ async function handleFetch(request, env) {
         resultState = "providers_unavailable";
       }
     }
+    const fastResultCount = results.filter((item) => {
+      if (type && SOURCE_BY_KIND[type]) return item.kind === type && Providers.score(item, q) >= 160;
+      return item.kind === "song" && Providers.score(item, q) >= 200;
+    }).length;
     const resultsByType = [
       { kind: "song", title: "Songs", items: results.filter((item) => item.kind === "song") },
       { kind: "album", title: "Albums", items: results.filter((item) => item.kind === "album") },
@@ -635,7 +639,7 @@ async function handleFetch(request, env) {
     ];
     return page("worker-search", {
       title: q ? "Search: " + q : "Search", q, type,
-      results, resultsByType, providerStatuses, resultState,
+      results, resultsByType, providerStatuses, resultState, fastResultCount,
       progressiveSearch: q.length >= 2,
       providerUnavailable: resultState === "providers_unavailable",
     }, 200, request, user);
