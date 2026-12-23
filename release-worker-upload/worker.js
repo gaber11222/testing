@@ -654,9 +654,15 @@ var require_wikidata = __commonJS({
     }
     __name(val, "val");
     function descArtist(desc) {
-      for (const re of [/\b(?:performed|sung|recorded)\s+by\s+(.+?)(?:[;,]|$)/i, /(?:من أداء|بصوت|غناء)\s+(.+?)(?:[،؛,]|$)/]) {
-        const m = String(desc || "").match(re);
-        if (m) return m[1].trim();
+      const patterns = [
+        /\b(?:performed|sung|recorded)\s+by\s+(.+?)(?:[;,]|$)/i,
+        /\b(?:(?:vocal|audio|music)\s+)?track\s+by\s+(.+?)(?:[;,]|$)/i,
+        /\b(?:recording|song|single|album)\s+by\s+(.+?)(?:[;,]|$)/i,
+        /(?:من أداء|بصوت|غناء|أغنية لـ|مسار لـ)\s+(.+?)(?:[،؛,]|$)/
+      ];
+      for (const re of patterns) {
+        const match = String(desc || "").match(re);
+        if (match) return match[1].trim();
       }
       return "";
     }
