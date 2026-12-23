@@ -132,12 +132,12 @@
 
   function tags(value) {
     var s = fold(value);
-    return ['live','remix','cover','mashup','acoustic','demo','instrumental','radio-edit','remaster','karaoke']
+    return ['live','remix','cover','dj-edit','mashup','acoustic','demo','instrumental','radio-edit','remaster','karaoke']
       .filter(function (tag) {
         var re = {
           live: /\blive\b|مباشر|حيه?/,
           remix: /\bremix(?:ed)?\b|ريمكس|ريميكس/,
-          cover: /\bcover\b/, mashup: /\bmash[ -]?up\b/,
+          cover: /\bcover\b|كوفر/, 'dj-edit': /\bdj[ -]?edit\b|\bdisc jockey edit\b/, mashup: /\bmash[ -]?up\b/,
           acoustic: /\bacoustic\b/, demo: /\bdemo\b/,
           instrumental: /\binstrumental\b/, 'radio-edit': /\bradio edit\b/,
           remaster: /\bremaster(?:ed)?\b/, karaoke: /\bkaraoke\b/
