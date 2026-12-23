@@ -41,7 +41,7 @@
           <% } else if (metadataVerified !== false) { %>
             <a class="btn btn-green" href="/signin?next=<%= encodeURIComponent('/catalog/' + kind + '/' + source + '/' + item.externalId) %>">Sign in to rate</a>
           <% } %>
-          <% if (item.sourceUrl && item.metadataSource === 'itunes') { %>
+          <% if (item.sourceUrl && (source === 'itunes' || item.metadataSource === 'itunes')) { %>
             <a href="<%= item.sourceUrl %>" target="_blank" rel="noopener" aria-label="Get it on iTunes Store">
               <img width="120" height="36" style="width:120px;height:auto;vertical-align:middle" src="https://www.apple.com/lae/itunes/link/images/link-badge-itunes.png" alt="Get it on iTunes Store">
             </a>
