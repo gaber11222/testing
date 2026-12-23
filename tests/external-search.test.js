@@ -76,6 +76,11 @@ assert.equal(Wikidata.classify(wdEntity('Q5', ['Q639669'])), 'artist', 'musician
 assert.equal(Wikidata.classify(wdEntity('Q6', ['Q482994'])), 'album', 'album class is an album');
 assert.equal(Wikidata.classify(wdEntity('Q7', ['Q105543609'])), 'work', 'musical work is not a recording');
 
+const descriptionOnlyTrack = wdEntity('Q60860674', ['Q55850593'], {});
+descriptionOnlyTrack.descriptions = { en: { value: 'vocal track by The Beatles; 1968 studio recording' } };
+const descriptionOnlyItem = Wikidata.toItem({ id: 'Q60860674', label: 'Hey Jude' }, descriptionOnlyTrack);
+assert.equal(descriptionOnlyItem.artistName, 'The Beatles', 'Wikidata vocal-track description supplies the credited artist when the performer claim is absent');
+
 const performerEntity = wdEntity('Q8', ['Q7302866'], {
   P175: [{ mainsnak: { datavalue: { value: { id: 'Q1299' } } } }],
   P4404: [{ mainsnak: { datavalue: { value: '12345678-1234-1234-1234-123456789012' } } }],
