@@ -49,7 +49,7 @@ jobs:
       - name: Publish compiled bundle to review branch
         run: |
           mkdir -p release-worker-upload
-          mapfile -t bundles < <(find release-worker -type f \\( -name '*.js' -o -name '*.mjs' \\) ! -name '*.map' | sort)
+          mapfile -t bundles < <(find release-worker -type f \( -name '*.js' -o -name '*.mjs' \) ! -name '*.map' | sort)
           if [ "${#bundles[@]}" -ne 1 ]; then
             echo "Expected one bundled Worker module; got ${#bundles[@]}."
             find release-worker -maxdepth 3 -type f -print
