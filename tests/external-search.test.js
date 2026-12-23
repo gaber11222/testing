@@ -43,6 +43,13 @@ const artistTwo = item('artist', 'audius', 'artist-2', 'Phoenix', '');
 const artists = C.merge([artistOne, artistTwo], 'Phoenix');
 assert.equal(artists.length, 2, 'same artist name alone is not enough to merge artists');
 
+const heyJudeWithoutArtistId = item('song', 'wikidata', 'Q60860674', 'Hey Jude', 'The Beatles');
+const beatlesProfile = item('artist', 'wikidata', 'Q1299', 'The Beatles', '');
+const linkedArtistRows = C.merge([heyJudeWithoutArtistId, beatlesProfile], 'The Beatles Hey Jude');
+const linkedHeyJude = linkedArtistRows.find(row => row.kind === 'song');
+assert.equal(linkedHeyJude.artistUrl, '/catalog/artist/wikidata/Q1299?title=The%20Beatles', 'song credit links directly to the exact matching artist profile');
+
+
 // Alternative names returned by Wikidata must contribute to search relevance.
 const aliasItem = item('song', 'wikidata', 'Q700', 'يا طير', 'فيروز', { aliases: ['Ya Teir', 'Ya Tayr'] });
 assert.ok(C.score(aliasItem, 'Ya Tayr') > 70, 'alternate script/title aliases are searchable');
