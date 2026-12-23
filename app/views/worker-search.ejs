@@ -181,7 +181,11 @@
 
   function updateStatus(s) {
     if (!statusBox || !s) return;
-    var span = statusBox.querySelector('[data-provider="' + CSS.escape(s.source) + '"]');
+    var span = null;
+    Array.prototype.some.call(statusBox.querySelectorAll('[data-provider]'), function (node) {
+      if (node.dataset.provider === String(s.source)) { span = node; return true; }
+      return false;
+    });
     if (!span) {
       span = document.createElement('span');
       span.dataset.provider = s.source;
@@ -316,8 +320,13 @@
       if (sameRecording(current, item) || sameAlbum(current, item) || sameArtist(current, item)) {
         var line = cards[i].querySelector('[data-source-label]');
         var labels = (line ? line.textContent : current.source).split(' · ').map(function (x) { return x.trim(); });
-        var extra = item.sourceLabel || item.source;
-        if (extra && labels.indexOf(extra) === -1 && line) line.textContent += ' · ' + extra;
+        var extras = Array.isArray(item.sources) && item.sources.length ? item.sources : [item.sourceLabel || item.source];
+        extras.forEach(function (extra) {
+          if (extra && labels.indexOf(extra) === -1 && line) {
+            line.textContent += (line.textContent ? ' · ' : '') + extra;
+            labels.push(extra);
+          }
+        });
         return;
       }
     }
@@ -332,7 +341,7 @@
     all.forEach(function (node) { grid.appendChild(node); });
   }
 
-  var params = new URLSearchParams({ q: <%- JSON.stringify(q) %> });
+  var params = new URLSearchParams({ q: <%- JSON.stringify(q).replace(/</g, '\\u003c') %> });
   <% if (type) { %>params.set('type', <%- JSON.stringify(type) %>);<% } %>
   progress.textContent = 'Searching additional sources…';
   stateBox.textContent = '';
