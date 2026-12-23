@@ -616,10 +616,11 @@ var require_wikidata = __commonJS({
       return task;
     }
     __name(wikidataJson, "wikidataJson");
-    var SONG_RECORDING = "Q55850593";
+    var SONG_RECORDING_CLASSES = /* @__PURE__ */ new Set(["Q7302866", "Q55850593", "Q55850643"]);
     var SONG_WORK = "Q105543609";
     var ALBUM = "Q482994";
-    var GROUP = "Q639669";
+    var GROUP = "Q2088357";
+    var MUSICIAN = "Q639669";
     var HUMAN = "Q5";
     function values(e, p) {
       return (e?.claims?.[p] || []).map((x) => x?.mainsnak?.datavalue?.value).filter((x) => x !== void 0);
@@ -643,9 +644,9 @@ var require_wikidata = __commonJS({
     __name(descArtist, "descArtist");
     function classify(e) {
       const cls = values(e, P.INSTANCE).map(qid);
-      if (values(e, P.RECORDING).length || cls.includes(SONG_RECORDING)) return "song";
+      if (values(e, P.RECORDING).length || cls.some((id) => SONG_RECORDING_CLASSES.has(id))) return "song";
       if (values(e, P.GROUP).length || cls.includes(ALBUM)) return "album";
-      if (values(e, P.ARTIST).length || cls.includes(GROUP)) return "artist";
+      if (values(e, P.ARTIST).length || cls.includes(GROUP) || cls.includes(MUSICIAN)) return "artist";
       if (values(e, P.WORK).length || cls.includes(SONG_WORK)) return "work";
       if (cls.includes(HUMAN) && values(e, "P106").length) {
         const d = C.fold(val(e.descriptions?.en) || val(e.descriptions?.ar));
@@ -654,19 +655,40 @@ var require_wikidata = __commonJS({
       return null;
     }
     __name(classify, "classify");
-    function toItem(row, e) {
+    function toItem(row, e, performers = {}) {
       const kind = classify(e);
       if (!kind) return null;
       const title = row.label || val(e.labels?.en) || val(e.labels?.ar) || "";
       const description = val(e.descriptions?.en) || val(e.descriptions?.ar);
-      const artistName = descArtist(description);
+      const performerId = values(e, P.PERFORMER).map((x) => x?.id).find(Boolean) || null;
+      const performer = performerId ? performers[performerId] : null;
+      const performerName = val(performer?.labels?.en) || val(performer?.labels?.ar) || "";
+      const artistName = performerName || descArtist(description);
       const aliases = Object.values(e.aliases || {}).flatMap((x) => (x || []).map((y) => y.value).filter(Boolean));
       const id = e.id || row.id;
       const mbid = kind === "song" ? values(e, P.RECORDING)[0] : kind === "album" ? values(e, P.GROUP)[0] : kind === "artist" ? values(e, P.ARTIST)[0] : values(e, P.WORK)[0];
       const year = values(e, P.DATE)[0]?.time?.replace(/^\+/, "").slice(0, 4);
       const sourceUrl = "https://www.wikidata.org/wiki/" + id;
-      if (kind === "work") return { kind: "work", item_type: "work", source: "wikidata", sourceLabel: "Wikidata", external_id: id, title, artistName, sub: artistName, year, image: null, aliases, musicbrainzId: mbid || null, sourceUrl, url: sourceUrl, refKey: null, score: 0 };
-      const performerId = values(e, P.PERFORMER).map((x) => x?.id).find(Boolean) || null;
+      if (kind === "work") return {
+        kind: "work",
+        item_type: "work",
+        source: "wikidata",
+        sourceLabel: "Wikidata",
+        external_id: id,
+        title,
+        artistName,
+        sub: artistName,
+        year,
+        image: null,
+        aliases,
+        artistId: performerId,
+        artistSource: "wikidata",
+        musicbrainzId: mbid || null,
+        sourceUrl,
+        url: sourceUrl,
+        refKey: null,
+        score: 0
+      };
       const item = C.makeItem(kind, "wikidata", id, title, artistName, {
         // Commons artwork may have mixed licenses; don't display it without a verified per-file license.
         image: null,
@@ -724,7 +746,20 @@ var require_wikidata = __commonJS({
       const u = new URL("https://www.wikidata.org/w/api.php");
       for (const [k, v] of Object.entries({ action: "wbgetentities", ids: ids.join("|"), props: "labels|descriptions|aliases|claims", languages: "en|ar", format: "json" })) u.searchParams.set(k, v);
       const d = await wikidataJson(u, { ttl: 12e4, timeoutMs: 6500 });
-      return rows.map((r) => toItem(r, d.entities?.[r.id] || {})).filter((x) => x && (!kind || x.kind === kind || kind === "song" && x.kind === "work"));
+      const entities = d.entities || {};
+      const performerIds = [...new Set(rows.flatMap((row) => values(entities[row.id] || {}, P.PERFORMER).map(qid).filter(Boolean)))].filter((id) => !entities[id]).slice(0, 25);
+      let performerEntities = {};
+      if (performerIds.length) {
+        try {
+          const performerUrl = new URL("https://www.wikidata.org/w/api.php");
+          for (const [k, v] of Object.entries({ action: "wbgetentities", ids: performerIds.join("|"), props: "labels", languages: "en|ar", format: "json" })) performerUrl.searchParams.set(k, v);
+          const performerData = await wikidataJson(performerUrl, { ttl: 12e4, timeoutMs: 6e3 });
+          performerEntities = performerData.entities || {};
+        } catch (error) {
+          console.warn("Wikidata performer labels unavailable", error?.message || error);
+        }
+      }
+      return rows.map((r) => toItem(r, entities[r.id] || {}, performerEntities)).filter((x) => x && (!kind || x.kind === kind || kind === "song" && x.kind === "work"));
     }
     __name(search, "search");
     async function lookup(id) {
