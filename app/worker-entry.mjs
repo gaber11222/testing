@@ -267,9 +267,8 @@ function safeArtwork(url) {
     if (parsed.protocol !== "https:") return null;
     if (parsed.hostname.toLowerCase().endsWith(".mzstatic.com")) {
       parsed.pathname = parsed.pathname
-        .replace("100x100bb", "600x600bb")
-        .replace("60x60bb", "600x600bb")
-        .replace("100x100", "600x600");
+        .replace(/\/\d{2,4}x\d{2,4}bb(?=\.|$)/i, "/600x600bb")
+        .replace(/\/\d{2,4}x\d{2,4}(-\d+)(?=\.|$)/i, "/600x600$1");
     }
     return parsed.toString();
   } catch {
