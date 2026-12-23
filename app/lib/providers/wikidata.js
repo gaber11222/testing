@@ -1,6 +1,43 @@
 'use strict';
 const C=require('./common');
 const P={INSTANCE:'P31',ARTIST:'P434',WORK:'P435',GROUP:'P436',RECORDING:'P4404',PERFORMER:'P175',DATE:'P577',IMAGE:'P18'};
+let wikidataQueue=Promise.resolve();
+let lastWikidataAt=0;
+let wikidataCooldownUntil=0;
+
+function retrySeconds(value,fallback=120){
+  const raw=String(value||'').trim();
+  if(/^\d+(\.\d+)?$/.test(raw))return Math.max(1,Math.min(1800,Number(raw)));
+  const parsed=Date.parse(raw);
+  if(Number.isFinite(parsed))return Math.max(1,Math.min(1800,(parsed-Date.now())/1000));
+  return fallback;
+}
+
+async function wikidataJson(url,options={}){
+  const task=wikidataQueue.then(async()=>{
+    if(Date.now()<wikidataCooldownUntil){
+      const error=new Error('Wikidata is in rate-limit cooldown');
+      error.status=429;
+      error.retryAfter=String(Math.ceil((wikidataCooldownUntil-Date.now())/1000));
+      throw error;
+    }
+    const wait=Math.max(0,350-(Date.now()-lastWikidataAt));
+    if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+    try{
+      return await C.fetchJson(url,options);
+    }catch(error){
+      if(error.status===429||error.status===503){
+        wikidataCooldownUntil=Date.now()+retrySeconds(error.retryAfter,120)*1000;
+      }
+      throw error;
+    }finally{
+      lastWikidataAt=Date.now();
+    }
+  });
+  wikidataQueue=task.catch(()=>undefined);
+  return task;
+}
+
 const SONG_RECORDING='Q55850593',SONG_WORK='Q105543609',ALBUM='Q482994',GROUP='Q639669',HUMAN='Q5';
 function values(e,p){return (e?.claims?.[p]||[]).map(x=>x?.mainsnak?.datavalue?.value).filter(x=>x!==undefined);}
 function qid(v){return v&&typeof v==='object'?v.id:null;}
@@ -44,7 +81,7 @@ function toItem(row,e){
 async function searchLang(query,lang,limit){
   const u=new URL('https://www.wikidata.org/w/api.php');
   for(const [k,v] of Object.entries({action:'wbsearchentities',search:query,language:lang,uselang:lang,format:'json',limit:Math.min(15,limit)}))u.searchParams.set(k,String(v));
-  const d=await C.fetchJson(u,{ttl:120000,timeoutMs:6000});
+  const d=await wikidataJson(u,{ttl:120000,timeoutMs:6000});
   return d.search||[];
 }
 async function search(query,kind,{limit=15}={}){
@@ -71,13 +108,13 @@ async function search(query,kind,{limit=15}={}){
   const ids=rows.map(x=>x.id);
   const u=new URL('https://www.wikidata.org/w/api.php');
   for(const [k,v] of Object.entries({action:'wbgetentities',ids:ids.join('|'),props:'labels|descriptions|aliases|claims',languages:'en|ar',format:'json'}))u.searchParams.set(k,v);
-  const d=await C.fetchJson(u,{ttl:120000,timeoutMs:6500});
+  const d=await wikidataJson(u,{ttl:120000,timeoutMs:6500});
   return rows.map(r=>toItem(r,d.entities?.[r.id]||{})).filter(x=>x&&(!kind||x.kind===kind||(kind==='song'&&x.kind==='work')));
 }
 async function lookup(id){
   const u=new URL('https://www.wikidata.org/w/api.php');
   for(const [k,v] of Object.entries({action:'wbgetentities',ids:String(id),props:'labels|descriptions|aliases|claims',languages:'en|ar',format:'json'}))u.searchParams.set(k,v);
-  const d=await C.fetchJson(u,{ttl:300000,timeoutMs:6500});
+  const d=await wikidataJson(u,{ttl:300000,timeoutMs:6500});
   return d.entities?.[String(id)]||null;
 }
 async function byMusicBrainz(id,kind){
