@@ -133,17 +133,22 @@ function makeItem(kind,source,id,title,artist,extra={}) {
 function score(item,query) {
   const q=fold(query), title=fold(item.title), artist=fold(item.artistName || item.sub);
   const qt=tokens(q);
+  const aliasList=Array.isArray(item.aliases)?item.aliases:[];
+  const aliasText=aliasList.map(fold).filter(Boolean).join(' ');
+  const titleAndAliases=(title+' '+aliasText).trim();
   let n=0;
   if(title===q)n+=180; else if(title.startsWith(q))n+=130; else if(title.includes(q))n+=90;
+  if(aliasList.some(alias=>fold(alias)===q))n+=145;
+  n+=75*overlap(q,aliasText);
   if(artist===q)n+=170; else if(artist.startsWith(q))n+=115; else if(artist.includes(q))n+=80;
-  n+=85*overlap(q,title)+100*overlap(q,artist);
+  n+=85*overlap(q,titleAndAliases)+100*overlap(q,artist);
   for(let i=1;i<qt.length;i++){
     const l=qt.slice(0,i).join(' '),r=qt.slice(i).join(' ');
-    n=Math.max(n,80*overlap(l,title)+115*overlap(r,artist),80*overlap(r,title)+115*overlap(l,artist));
+    n=Math.max(n,80*overlap(l,titleAndAliases)+115*overlap(r,artist),80*overlap(r,titleAndAliases)+115*overlap(l,artist));
   }
   const qv=variantTags(query), iv=variantTags(item.title);
   for(const v of iv) if(!qv.includes(v)) n-=30;
-  if(qt.length>1 && overlap(q,artist)<.18 && overlap(q,title)>.72)n-=80;
+  if(qt.length>1 && overlap(q,artist)<.18 && overlap(q,titleAndAliases)>.72)n-=80;
   n+=({itunes:16,musicbrainz:14,wikidata:12,audius:1,internet_archive:-30})[item.source] || 0;
   return Math.round(n);
 }
@@ -174,7 +179,23 @@ function sameArtist(a,b) {
 }
 
 function merge(items,query) {
-  const rows=items.map(x=>({...x,score:score(x,query)})).sort((a,b)=>b.score-a.score);
+  const rows=items.map(x=>({...x,score:score(x,query)}));
+  const artistAnchors=rows.filter(x=>x.kind==='artist')
+    .map(x=>({name:fold(x.title),aliases:(x.aliases||[]).map(fold),match:Math.max(overlap(query,x.title),...((x.aliases||[]).map(alias=>overlap(query,alias))))}))
+    .filter(x=>x.name&&x.match>=0.38)
+    .sort((a,b)=>b.match-a.match);
+  const anchor=artistAnchors[0]||null;
+  if(anchor){
+    for(const row of rows){
+      if(row.kind!=='song'||!row.artistName)continue;
+      const credited=fold(row.artistName);
+      const exact=credited===anchor.name||anchor.aliases.includes(credited);
+      const related=Math.max(overlap(anchor.name,credited),...anchor.aliases.map(alias=>overlap(alias,credited)));
+      if(exact||related>=0.75)row.score+=65;
+      else row.score-=105;
+    }
+  }
+  rows.sort((a,b)=>b.score-a.score);
   const output=[], ids=new Set();
   for(const item of rows){
     const key=item.kind+':'+item.source+':'+item.external_id;
