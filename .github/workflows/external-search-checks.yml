@@ -66,6 +66,13 @@ jobs:
             exit 1
           fi
           cp "${bundles[0]}" release-worker-upload/worker.js
+          git fetch origin "${GITHUB_REF_NAME}"
+          remote_sha="$(git rev-parse "origin/${GITHUB_REF_NAME}")"
+          if [ "$remote_sha" != "$GITHUB_SHA" ]; then
+            echo "The source branch advanced while this bundle was building; refusing to publish a stale bundle."
+            echo "A newer workflow run will build and publish the current branch head."
+            exit 1
+          fi
           git add --sparse -f release-worker-upload/worker.js
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
