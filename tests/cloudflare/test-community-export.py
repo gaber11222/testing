@@ -119,8 +119,18 @@ def main() -> int:
         music_refs = target.execute(
             "SELECT item_type, source, COUNT(*) FROM music_refs GROUP BY item_type, source"
         ).fetchall()
-        if any(kind != "artist" or source_name != "musicbrainz" for kind, source_name, _ in music_refs):
+        allowed_sources = {("artist", "musicbrainz"), ("album", "itunes_upc")}
+        if any((kind, source_name) not in allowed_sources for kind, source_name, _ in music_refs):
             raise AssertionError(f"Unexpected metadata identities were exported: {music_refs}")
+        actual_ref_counts = {
+            (kind, source_name): count for kind, source_name, count in music_refs
+        }
+        if actual_ref_counts.get(("album", "itunes_upc"), 0) != report["music_ref_counts_by_type_source"]["album_itunes_upc"]:
+            raise AssertionError("Album UPC reference count differs from the export report")
+        if actual_ref_counts.get(("artist", "musicbrainz"), 0) != report["music_ref_counts_by_type_source"]["artist_musicbrainz"]:
+            raise AssertionError("Artist MBID reference count differs from the export report")
+        if any(kind == "song" for kind, _ in actual_ref_counts):
+            raise AssertionError("Song identity references were not expected in this source snapshot")
 
         # Verify future external-only rows can use NULL legacy IDs and are unique by item_ref.
         target.execute("SAVEPOINT new_identity_test")
@@ -155,7 +165,7 @@ def main() -> int:
         print("PASS: foreign_key_check is clean")
         print("PASS: no local music catalog or catalog metadata tables were imported")
         print("PASS: all non-null item_ref values resolve to music_refs")
-        print("PASS: only unique MusicBrainz artist identities were exported")
+        print("PASS: only unique MusicBrainz artist IDs and unique album UPC identities were exported")
         print("PASS: future external-only ratings can omit legacy item_id and reject duplicates")
         print(f"Community source rows: {sum(report['community_table_row_counts'].values())}")
         print(f"Deterministic music_refs: {report['music_refs_inserted']}")

@@ -1,0 +1,26 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <div class="section-head"><h1>Create a list</h1><a href="/lists">Cancel</a></div>
+    <form method="post" action="/lists/new" class="panel" style="max-width:680px">
+      <div class="field">
+        <label for="list-title">List title</label>
+        <input id="list-title" name="title" type="text" maxlength="120" required placeholder="e.g. Albums I keep coming back to">
+      </div>
+      <div class="field">
+        <label for="list-description">Description</label>
+        <textarea id="list-description" name="description" rows="3" maxlength="1000" placeholder="What is this list about?"></textarea>
+      </div>
+      <div class="field">
+        <label for="list-tags">Tags (comma separated)</label>
+        <input id="list-tags" name="tags" type="text" maxlength="200" placeholder="favourites, discovery, classics">
+      </div>
+      <div class="flex wrap" style="gap:18px;margin:12px 0">
+        <label class="checkbox"><input type="checkbox" name="is_private" value="1"> Private list</label>
+        <label class="checkbox"><input type="checkbox" name="is_ranked" value="1" checked> Ranked list</label>
+      </div>
+      <div style="text-align:right"><button class="btn btn-green" type="submit">Create list</button></div>
+    </form>
+  </div>
+</div>
+<%- include('partials/footer') %>

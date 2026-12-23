@@ -1,11 +1,11 @@
 # FIELDER Cloudflare D1 staging
 
-This folder contains the first, data-only stage of the Cloudflare migration. It does **not** make the current Express application deployable to Workers.
+This folder contains the data-only stage of the Cloudflare migration. It does **not** make the existing Express application deployable to Workers.
 
 ## Contents
 
-- `migrations/d1/0001_community_identity.sql`: D1 schema for community data and identifier-only `music_refs`.
-- `scripts/cloudflare/export-community.py`: read-only SQLite exporter for the community tables. It deliberately excludes music catalog rows and metadata.
+- `migrations/d1/0001_community_identity.sql`: community-only D1 schema and identifier-only `music_refs`.
+- `scripts/cloudflare/export-community.py`: read-only SQLite exporter. It excludes all local music catalog rows and metadata.
 - `tests/cloudflare/test-community-export.py`: local regression test for the schema and export.
 
 ## Requirements
@@ -34,33 +34,40 @@ python3 tests/cloudflare/test-community-export.py \
 
 The SQL export contains sensitive account/community data (including password hashes, session tokens, email addresses and private activity). It must stay private, must not be committed, and should be deleted securely when no longer needed.
 
+## Identity mapping policy
+
+The exporter creates references only for music items already linked to community data:
+
+- Artists: valid, one-to-one MusicBrainz MBIDs from the artist table.
+- Albums: unique 12–14 digit UPC values. These resolve through Apple's iTunes lookup endpoint using the UPC. Album/track metadata is transient and is never inserted into D1.
+- Songs: no confirmed provider ID overlaps the current community-linked song rows, so they keep their numeric legacy IDs and remain unresolved.
+- Never match by title, artist name, fuzzy text, poster image, or search rank.
+- Original numeric `item_id` and user favourite IDs remain in D1 alongside nullable `item_ref` values.
+- D1 contains identifiers only. No song, album or artist names, images, biographies, tracklists, lyrics, preview URLs or audio data are stored.
+
 ## Create and populate an isolated D1 preview
 
 Only after confirming the Cloudflare account and that this is a new FIELDER-only staging database:
 
 ```sh
-npx wrangler@latest d1 create fielder-community-preview
+npx wrangler@latest d1 create fielder-community-preview-v2
 
-npx wrangler@latest d1 execute fielder-community-preview \
+npx wrangler@latest d1 execute fielder-community-preview-v2 \
   --remote --file=migrations/d1/0001_community_identity.sql
 
-npx wrangler@latest d1 execute fielder-community-preview \
+npx wrangler@latest d1 execute fielder-community-preview-v2 \
   --remote --file=/absolute/path/outside/repo/fielder-community-private.sql
 
-npx wrangler@latest d1 export fielder-community-preview \
+npx wrangler@latest d1 export fielder-community-preview-v2 \
   --remote --skip-confirmation \
   --output=/absolute/path/outside/repo/fielder-community-preview-backup.sql
 ```
 
-Then compare the exported D1 tables against the SQLite source and run `PRAGMA foreign_key_check` on the exported snapshot. Do not point the production Worker or custom domain at this database at this stage.
+Then compare the exported D1 tables against the SQLite source row-by-row and run `PRAGMA foreign_key_check` on the exported snapshot. Do not point a Worker or custom domain at this database until the application runtime and integration tests are ready.
 
-## Mapping rules
+## Current v2 checkpoint
 
-- Only unique one-to-one MusicBrainz artist mappings are carried into `music_refs`.
-- The current source does not have confirmed song or album external identities.
-- No fuzzy/title-only matching is allowed.
-- Legacy numeric `item_id` and favourite ID columns are retained. Unresolved references must remain unresolved until a reviewed deterministic crosswalk is available.
-- No song/album/artist names, images, biographies, tracklists, lyrics, preview URLs or audio data belong in this D1 schema.
+The verified preview `fielder-community-preview-v2` contains 6,382 community rows and 1,431 identifier-only references: 1,250 album UPCs and 181 artist MBIDs. All 12 original community tables match the source snapshot row-by-row; the D1 export has zero foreign-key violations and no music catalog tables.
 
 ## Remaining application work
 

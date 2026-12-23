@@ -1,0 +1,55 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <div class="profile-hero panel">
+      <div class="profile-avatar">
+        <img class="avatar xl" src="<%= member.avatar || '/static/img/avatar-default.svg' %>" alt="">
+      </div>
+      <div class="profile-info">
+        <h1><%= member.display_name || member.username %></h1>
+        <div class="muted">@<%= member.username %></div>
+        <% if (member.bio) { %><p><%= member.bio %></p><% } %>
+        <div class="profile-stats">
+          <span><strong><%= followerCount %></strong> followers</span>
+          <span><strong><%= followingCount %></strong> following</span>
+          <span><strong><%= ratingCount %></strong> ratings</span>
+          <span><strong><%= reviewCount %></strong> reviews</span>
+          <span><strong><%= diaryCount %></strong> diary entries</span>
+        </div>
+        <% if (user && !isSelf) { %>
+          <button class="btn btn-green" data-follow="<%= member.id %>"><%= isFollowing ? 'Following' : 'Follow' %></button>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="section-head"><h2>Lists</h2><a href="/lists">Browse lists</a></div>
+    <% if (!lists.length) { %><div class="empty"><strong>No public lists yet</strong></div><% } %>
+    <div class="grid cols-3">
+      <% lists.forEach(function (list) { %>
+        <article class="card panel">
+          <div class="card-meta">
+            <span class="card-title"><%= list.title %></span>
+            <div class="card-sub"><%= list.description || '' %></div>
+          </div>
+        </article>
+      <% }); %>
+    </div>
+
+    <div class="section-head" style="margin-top:32px"><h2>Recent reviews</h2><a href="/reviews">All reviews</a></div>
+    <% if (!reviews.length) { %><div class="empty"><strong>No public reviews yet</strong></div><% } %>
+    <% reviews.forEach(function (review) { %>
+      <article class="review-card panel" style="margin-bottom:14px">
+        <div class="review-head">
+          <strong><%= member.display_name || member.username %></strong>
+          <span class="tiny muted"><%= h.timeAgo(review.created_at) %></span>
+          <% if (review.rating) { %><span><%- h.stars(review.rating,{size:'sm'}) %></span><% } %>
+        </div>
+        <div class="review-body"><%= review.body %></div>
+        <div class="review-actions">
+          <button class="btn btn-sm btn-outline" data-like="review" data-id="<%= review.id %>">Like <%= review.like_count || '' %></button>
+        </div>
+      </article>
+    <% }); %>
+  </div>
+</div>
+<%- include('partials/footer') %>

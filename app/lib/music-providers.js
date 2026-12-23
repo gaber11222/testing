@@ -277,6 +277,22 @@ async function lookupExternal(source, kind, externalId) {
     return primary;
   }
 
+  if (source === 'upc' && kind === 'album') {
+    if (!/^\d{12,14}$/.test(id)) throw new Error('Invalid UPC');
+    const url = new URL('https://itunes.apple.com/lookup');
+    url.searchParams.set('upc', id);
+    url.searchParams.set('entity', 'song');
+    url.searchParams.set('country', process.env.ITUNES_COUNTRY || 'eg');
+    const json = await fetchJson(url, { ttl: 15 * 60 * 1000 });
+    const primary = (json.results || []).find((row) => row.wrapperType === 'collection') || null;
+    if (primary) {
+      // Track metadata is held only in memory for the requested detail view.
+      // It is never written to D1 or returned as audio/preview content.
+      primary.tracks = (json.results || []).filter((row) => row.wrapperType === 'track' && row.kind === 'song');
+    }
+    return primary;
+  }
+
   if (source === 'musicbrainz') {
     const url = new URL('https://musicbrainz.org/ws/2/' + ({ song: 'recording', album: 'release', artist: 'artist' }[kind]) + '/' + encodeURIComponent(id));
     url.searchParams.set('fmt', 'json');
