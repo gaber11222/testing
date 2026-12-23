@@ -8,7 +8,7 @@ function typeLabel(s){
   return 'Audio archive';
 }
 async function search(query,{limit=8}={}){
-  const safe=String(query||'').replace(/["\\]/g,' ').trim();
+  const safe=String(query||'').replace(/[^\p{L}\p{N}\s'-]/gu,' ').replace(/\s+/g,' ').trim();
   const u=new URL('https://archive.org/advancedsearch.php');
   u.searchParams.set('q','mediatype:audio AND (title:("'+safe+'") OR creator:("'+safe+'"))');
   ['identifier','title','creator','year','description'].forEach(x=>u.searchParams.append('fl[]',x));
