@@ -21,7 +21,7 @@ async function wikidataJson(url,options={}){
       error.retryAfter=String(Math.ceil((wikidataCooldownUntil-Date.now())/1000));
       throw error;
     }
-    const wait=Math.max(0,350-(Date.now()-lastWikidataAt));
+    const wait=Math.max(0,1000-(Date.now()-lastWikidataAt));
     if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
     try{
       return await C.fetchJson(url,options);
