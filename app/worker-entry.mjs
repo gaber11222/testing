@@ -941,16 +941,19 @@ async function handleFetch(request, env) {
     if (q.length < 2) return json({ type: kind, count: 0, items: [] });
     try {
       const found = await Providers.searchMusic(q, { types: [kind], limit, offset });
+      const items = (found.items || []).filter((item) => item.kind === kind);
       return json({
         type: kind,
-        count: found.items?.length || 0,
-        items: (found.items || []).map((item) => ({
+        count: items.length,
+        resultState: found.resultState || (items.length ? "results" : "no_results"),
+        providerStatuses: found.providerStatuses || [],
+        items: items.map((item) => ({
           id: item.kind + ":" + item.source + ":" + item.external_id,
           type: item.kind,
           source: item.source,
           external_id: item.external_id,
           title: item.title,
-          artist: item.sub || "",
+          artist: item.artistName || item.sub || "",
           image: safeArtwork(item.image),
           year: item.year || null,
           url: item.url,
@@ -975,10 +978,12 @@ async function handleFetch(request, env) {
     const q = String(url.searchParams.get("q") || "").trim();
     if (q.length < 2) return json({ results: [] });
     try {
-      const search = await Providers.searchMusic(q, { limit: 6, offset: 0 });
+      const search = await Providers.searchMusic(q, { limit: 12, offset: 0 });
       return json({
-        results: (search.items || []).slice(0, 6).map((item) => ({
-          type: item.kind, title: item.title, sub: item.sub || "", url: item.url,
+        resultState: search.resultState || (search.items?.length ? "results" : "no_results"),
+        results: (search.items || []).filter((item) => ["song", "album", "artist"].includes(item.kind)).slice(0, 6).map((item) => ({
+          type: item.kind, title: item.title, sub: item.artistName || item.sub || "", url: item.url,
+          source: item.sourceLabel || item.source,
         })),
       });
     } catch {
