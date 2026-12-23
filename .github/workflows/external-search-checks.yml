@@ -23,6 +23,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          sparse-checkout: |
+            app
+            scripts/cloudflare
+            tests
+          sparse-checkout-cone-mode: true
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
