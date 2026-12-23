@@ -22,7 +22,8 @@ function variantTags(value) {
   const defs = [
     ['live', /\blive\b|مباشر|حي(?:ه)?/],
     ['remix', /\bremix(?:ed)?\b|ريمكس|ريميكس/],
-    ['cover', /\bcover\b/],
+    ['cover', /\bcover\b|كوفر/],
+    ['dj-edit', /\bdj[ -]?edit\b|\bdisc jockey edit\b/],
     ['mashup', /\bmash[ -]?up\b/],
     ['acoustic', /\bacoustic\b/],
     ['demo', /\bdemo\b/],
