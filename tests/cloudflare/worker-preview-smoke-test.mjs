@@ -185,6 +185,7 @@ async function main() {
     state: completion.resultState,
     exactFastBeatlesFound: Boolean(exactFastBeatles),
     exactSlowBeatlesFound: Boolean(exactSlowBeatles),
+    exactSlowBeatlesArtistUrl: exactSlowBeatles ? exactSlowBeatles.artistUrl : null,
     wikidataStatus: wikidataStatus ? {status:wikidataStatus.status,count:wikidataStatus.count,httpStatus:wikidataStatus.httpStatus,message:wikidataStatus.message} : null,
     providers: (completion.providerStatuses || []).map(provider => ({
       source: provider.source, status: provider.status, count: provider.count, httpStatus: provider.httpStatus,
@@ -196,6 +197,10 @@ async function main() {
 
   const bestBeatles = exactFastBeatles || exactSlowBeatles;
   assert.ok(bestBeatles, 'No exact Hey Jude recording by The Beatles was found across available sources; similar DJ edits and covers are not substitutes.');
+  if (exactSlowBeatles && bestBeatles.artistUrl) {
+    assert.ok(bestBeatles.artistUrl.startsWith('/catalog/artist/') || bestBeatles.artistUrl.startsWith('/search?q='),
+      'Artist link must lead to an artist page or an artist-only search');
+  }
   const beatlesDetail = await get(bestBeatles.url, 20000);
   assert.equal(beatlesDetail.status, 200, 'Verified Hey Jude detail must be clickable');
   assert.ok(/item-title/.test(beatlesDetail.body), 'Verified Hey Jude detail title missing');
