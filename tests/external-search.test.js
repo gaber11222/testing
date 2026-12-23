@@ -91,4 +91,10 @@ assert.equal(Providers.titleFocusedQuery('Radiohead Creep'), 'Creep', 'English a
 assert.equal(Providers.titleFocusedQuery('The Beatles Hey Jude'), 'Hey Jude', 'multi-word band name is kept out of the Apple title term');
 assert.equal(Providers.titleFocusedQuery('البخت ويجز'), 'البخت', 'Arabic title-first query keeps the title');
 assert.equal(Providers.titleFocusedQuery('Nirvana Where Did You Sleep Last Night Live'), 'Where Did You Sleep Last Night Live', 'long English track titles are not truncated');
+const terms = Wikidata.searchTerms('The Beatles Hey Jude', null);
+assert.deepEqual(terms, ['The Beatles Hey Jude', 'Hey Jude', 'The Beatles'], 'title term is searched before artist-only term');
+assert.deepEqual(Wikidata.searchTerms('البخت ويجز', null), ['البخت ويجز', 'البخت', 'ويجز'], 'Arabic title-first search terms are kept in useful order');
+assert.ok(Wikidata.searchTerms('The Beatles Hey Jude', null).length <= 3, 'Wikidata search uses at most three bounded terms');
+assert.ok(Wikidata.classify(wdEntity('Q60860674', ['Q55850593'] )) === 'song', 'Wikidata vocal track is a recording, not a work');
+assert.ok(C.variantTags('The Beatles: Hey Jude [DJ Edit]').includes('dj-edit'), 'DJ edits stay separate from the studio recording');
 console.log('External search tests passed: Arabic folding, variants, ranking, duplicate rules, artist identity.');
