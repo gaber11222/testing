@@ -3,7 +3,7 @@
   <div class="container">
     <div class="search-head">
       <form action="/search" method="get">
-        <div class="search-big"><input type="text" name="q" value="<%= q %>" placeholder="Search songs, albums or artists…"></div>
+        <div class="search-big"><input type="text" name="q" value="<%= q %>" placeholder="Search songs, albums, artists and members…"></div>
         <div class="search-filters">
           <select name="type">
             <option value="">Everything</option>
@@ -15,21 +15,80 @@
         </div>
       </form>
     </div>
-    <% if (q && !results.length) { %><div class="empty"><strong>No results found</strong>Try a different search.</div><% } %>
+
+    <% if (q && resultState === 'partial') { %>
+      <div class="panel" style="margin-bottom:18px">
+        <strong>Partial results</strong>
+        <div class="small muted">Some music sources are temporarily unavailable. Results from responding sources are shown below.</div>
+        <div class="flex wrap" style="gap:8px;margin-top:9px">
+          <% providerStatuses.filter(function (p) { return p.status === 'unavailable'; }).forEach(function (p) { %>
+            <span class="pill orange"><%= p.label %>: unavailable<%= p.httpStatus ? ' (' + p.httpStatus + ')' : '' %></span>
+          <% }); %>
+        </div>
+      </div>
+    <% } else if (q && resultState === 'providers_unavailable') { %>
+      <div class="form-error">Search sources are temporarily unavailable. Please try again in a little while.</div>
+    <% } else if (q && resultState === 'no_results') { %>
+      <div class="empty"><strong>No reliable matches found</strong>Try the title alone, the artist name, or an alternative spelling.</div>
+    <% } %>
+
+    <% if (providerStatuses && providerStatuses.length) { %>
+      <div class="small muted" style="margin-bottom:18px">
+        Sources checked:
+        <% providerStatuses.forEach(function (p, index) { %>
+          <span title="<%= p.message || '' %>"><%= p.label %> — <%= p.status === 'unavailable' ? 'temporarily unavailable' : p.status === 'no_results' ? 'no matches' : p.count + ' matches' %></span><%= index < providerStatuses.length - 1 ? ' · ' : '' %>
+        <% }); %>
+      </div>
+    <% } %>
+
     <% resultsByType.forEach(function (group) { %>
       <% if (group.items.length) { %>
         <div class="section-head"><h2><%= group.title %></h2></div>
-        <div class="grid cols-6">
-          <% group.items.forEach(function (item) { %>
-            <div class="card">
-              <a class="poster <%= item.kind === 'artist' ? 'round' : '' %>" href="<%= item.url %>"><img loading="lazy" src="<%= item.image || '/static/img/empty.svg' %>" alt="<%= item.title %>"></a>
-              <div class="card-meta">
-                <span class="card-title"><a href="<%= item.url %>"><%= item.title %></a></span>
-                <div class="card-sub"><%= item.sub || '' %></div>
-              </div>
-            </div>
-          <% }); %>
-        </div>
+        <% if (group.kind === 'work' || group.kind === 'archive') { %>
+          <div class="grid cols-3">
+            <% group.items.forEach(function (item) { %>
+              <article class="panel card">
+                <div class="card-meta">
+                  <span class="pill"><%= item.sourceLabel || item.source %></span>
+                  <span class="card-title" style="display:block;margin-top:8px"><a href="<%= item.url %>" target="_blank" rel="noopener"><%= item.title %></a></span>
+                  <% if (item.artistName) { %><div class="card-sub"><%= item.artistName %></div><% } %>
+                  <% if (item.kind === 'work') { %>
+                    <div class="small muted">Music work — this does not identify one specific recording.</div>
+                  <% } else { %>
+                    <div class="small muted"><%= item.archiveType || 'Archive reference' %> — archival metadata only; not verified as an official recording.</div>
+                  <% } %>
+                  <% if (item.year) { %><div class="card-sub"><%= item.year %></div><% } %>
+                </div>
+              </article>
+            <% }); %>
+          </div>
+        <% } else { %>
+          <div class="grid cols-6">
+            <% group.items.forEach(function (item) { %>
+              <article class="card">
+                <a class="poster <%= item.kind === 'artist' ? 'round' : '' %>" href="<%= item.url %>">
+                  <img loading="lazy" decoding="async" src="<%= item.image || (item.kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" onerror="this.onerror=null;this.src='<%= item.kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg' %>'" alt="<%= item.title %>">
+                </a>
+                <div class="card-meta">
+                  <span class="card-title"><a href="<%= item.url %>"><%= item.title %></a></span>
+                  <% if (item.kind !== 'artist' && item.artistName) { %>
+                    <div class="card-sub">
+                      <% if (item.artistUrl) { %><a href="<%= item.artistUrl %>"><%= item.artistName %></a>
+                      <% } else { %><a href="/search?q=<%= encodeURIComponent(item.artistName) %>&type=artist"><%= item.artistName %></a><% } %>
+                      <% if (item.year) { %> · <%= item.year %><% } %>
+                    </div>
+                  <% } %>
+                  <% if (item.kind === 'song' && item.duration) { %><div class="card-sub"><%= h.durationText(item.duration) %></div><% } %>
+                  <% if (item.kind === 'album') { %><div class="card-sub"><%= item.year || '' %></div><% } %>
+                  <div class="small muted" style="margin-top:5px">
+                    <%= (item.sources && item.sources.length ? item.sources.join(' · ') : item.sourceLabel || item.source) %>
+                    <% if (item.variants && item.variants.length) { %> · <%= item.variants.join(', ') %><% } %>
+                  </div>
+                </div>
+              </article>
+            <% }); %>
+          </div>
+        <% } %>
       <% } %>
     <% }); %>
   </div>
