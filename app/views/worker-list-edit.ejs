@@ -1,0 +1,45 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <div class="section-head"><h1>Edit list</h1><a href="/<%= encodeURIComponent(list.username) %>/list/<%= encodeURIComponent(list.slug) %>/">View list</a></div>
+    <form method="post" action="/<%= encodeURIComponent(list.username) %>/list/<%= encodeURIComponent(list.slug) %>/edit" class="panel" style="margin-bottom:26px">
+      <div class="field"><label for="list-title">Title</label><input id="list-title" name="title" value="<%= list.title %>" maxlength="120" required></div>
+      <div class="field"><label for="list-description">Description</label><textarea id="list-description" name="description" rows="3" maxlength="1000"><%= list.description || '' %></textarea></div>
+      <div class="field"><label for="list-tags">Tags</label><input id="list-tags" name="tags" value="<%= list.tags || '' %>" maxlength="200"></div>
+      <div class="flex wrap" style="gap:18px;margin:12px 0">
+        <label class="checkbox"><input type="checkbox" name="is_private" value="1" <%= list.is_private ? 'checked' : '' %>> Private list</label>
+        <label class="checkbox"><input type="checkbox" name="is_ranked" value="1" <%= list.is_ranked ? 'checked' : '' %>> Ranked list</label>
+      </div>
+      <div style="text-align:right"><button class="btn btn-green btn-sm">Save changes</button></div>
+    </form>
+    <div class="section-head"><h2>Items</h2><a href="/search">Find music to add</a></div>
+    <% if (!items.length) { %><div class="empty"><strong>No items yet</strong>Open an album, song or artist and choose Add to list.</div><% } %>
+    <div class="stack-list">
+      <% items.forEach(function (entry, index) { %>
+        <div class="list-row panel">
+          <div class="list-row-main">
+            <strong><%= entry.itemTitle %></strong>
+            <div class="tiny muted"><%= entry.item_type %> · <%= entry.artistName || entry.sourceLabel || 'Legacy item' %></div>
+          </div>
+          <div class="flex wrap" style="gap:6px">
+            <form method="post" action="/<%= encodeURIComponent(list.username) %>/list/<%= encodeURIComponent(list.slug) %>/reorder">
+              <input type="hidden" name="item_key" value="<%= entry.itemKey %>"><input type="hidden" name="direction" value="up">
+              <button class="btn btn-xs btn-outline" <%= index === 0 ? 'disabled' : '' %> aria-label="Move up">↑</button>
+            </form>
+            <form method="post" action="/<%= encodeURIComponent(list.username) %>/list/<%= encodeURIComponent(list.slug) %>/reorder">
+              <input type="hidden" name="item_key" value="<%= entry.itemKey %>"><input type="hidden" name="direction" value="down">
+              <button class="btn btn-xs btn-outline" <%= index === items.length - 1 ? 'disabled' : '' %> aria-label="Move down">↓</button>
+            </form>
+            <form method="post" action="/<%= encodeURIComponent(list.username) %>/list/<%= encodeURIComponent(list.slug) %>/remove">
+              <input type="hidden" name="item_key" value="<%= entry.itemKey %>"><button class="btn btn-xs btn-outline">Remove</button>
+            </form>
+          </div>
+        </div>
+      <% }); %>
+    </div>
+    <form method="post" action="/<%= encodeURIComponent(list.username) %>/list/<%= encodeURIComponent(list.slug) %>/delete" style="margin-top:26px" onsubmit="return confirm('Delete this list?')">
+      <button class="btn btn-sm btn-danger">Delete list</button>
+    </form>
+  </div>
+</div>
+<%- include('partials/footer') %>

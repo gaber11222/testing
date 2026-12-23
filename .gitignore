@@ -9,6 +9,12 @@ data/fielder.db-shm
 data/fielder.db-wal
 
 .preview/
+.wrangler/
+wrangler.dev.jsonc
+**/__pycache__/
+app/lib/worker-templates.generated.js
+.cloudflare-private/
+*.community-private.sql
 node_modules/
 data/seed-log.txt
 data/import-log.txt

@@ -1,0 +1,42 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <div class="section-head"><h1>Review</h1><a href="/member/<%= encodeURIComponent(review.username) %>/">Back to profile</a></div>
+    <article class="review-card panel">
+      <div class="review-head">
+        <a href="/member/<%= encodeURIComponent(review.username) %>/"><strong><%= review.display_name || review.username %></strong></a>
+        <span class="tiny muted"><%= h.timeAgo(review.created_at) %></span>
+        <% if (review.rating) { %><span><%- h.stars(review.rating,{size:'sm'}) %></span><% } %>
+      </div>
+      <% if (item) { %>
+        <div class="flex wrap" style="gap:14px;align-items:center;margin:10px 0">
+          <a class="poster small" href="<%= itemUrl %>"><% if (item.image) { %><img src="<%= item.image %>" alt="<%= item.title %>"><% } %></a>
+          <div><div class="tiny muted">Review of</div><a href="<%= itemUrl %>"><strong><%= item.title %></strong></a><div class="small muted"><%= item.artistName || item.kind %></div></div>
+        </div>
+      <% } else { %>
+        <div class="small muted">Review of a legacy catalogue item (unlinked ID <%= review.item_id %>).</div>
+      <% } %>
+      <div class="review-body"><%= review.body %></div>
+      <div class="review-actions">
+        <button class="btn btn-sm btn-outline" data-like="review" data-id="<%= review.id %>">Like <%= likeCount %></button>
+      </div>
+    </article>
+    <div class="section-head" style="margin-top:28px"><h2>Comments</h2><span class="small muted"><%= comments.length %></span></div>
+    <div class="comment-list" data-comments="<%= review.id %>">
+      <% comments.forEach(function (comment) { %>
+        <div class="comment">
+          <img class="avatar sm" src="<%= comment.avatar || '/static/img/avatar-default.svg' %>" alt="">
+          <div><div class="comment-meta"><a href="/member/<%= encodeURIComponent(comment.username) %>/"><%= comment.display_name || comment.username %></a> · <%= h.timeAgo(comment.created_at) %></div><div class="comment-body"><%= comment.body %></div></div>
+        </div>
+      <% }); %>
+    </div>
+    <% if (user) { %>
+      <form class="comment-form" data-comment-form="<%= review.id %>">
+        <input type="hidden" name="review_id" value="<%= review.id %>">
+        <input type="text" name="body" maxlength="4000" placeholder="Write a comment…" required>
+        <button class="btn btn-sm btn-green" type="submit">Comment</button>
+      </form>
+    <% } else { %><a class="btn btn-sm" href="/signin?next=<%= encodeURIComponent('/' + review.username + '/review/' + review.id) %>">Sign in to comment</a><% } %>
+  </div>
+</div>
+<%- include('partials/footer') %>

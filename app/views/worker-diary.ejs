@@ -1,0 +1,33 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <div class="section-head">
+      <div><h1><%= pageTitle %></h1><div class="muted"><%= entries.length %> recent diary entries</div></div>
+      <% if (user) { %><a class="btn btn-sm" href="/member/<%= user.username %>/?tab=diary">Your profile</a><% } %>
+    </div>
+    <% if (!entries.length) { %><div class="empty"><strong>No diary entries yet</strong>Log an album or song from its detail page.</div><% } %>
+    <div class="stack-list">
+      <% entries.forEach(function (entry) { %>
+        <article class="review-card panel" style="margin-bottom:12px">
+          <div class="flex wrap" style="gap:14px;align-items:flex-start">
+            <a class="poster small <%= entry.item_type === 'artist' ? 'round' : '' %>" href="<%= entry.itemUrl || '/search' %>">
+              <% if (entry.image) { %><img loading="lazy" src="<%= entry.image %>" alt="<%= entry.itemTitle %>"><% } %>
+            </a>
+            <div class="flex-1">
+              <div class="review-head">
+                <a href="<%= entry.itemUrl || '/search' %>"><strong><%= entry.itemTitle %></strong></a>
+                <span class="tiny muted"><%= entry.listened_on %></span>
+              </div>
+              <div class="small muted"><%= entry.artistName || entry.sourceLabel || entry.item_type %><% if (entry.relisten) { %> · Re-listen<% } %></div>
+              <% if (entry.rating) { %><div><%- h.stars(entry.rating, {size:'sm'}) %></div><% } %>
+              <% if (entry.note) { %><p><%= entry.note %></p><% } %>
+              <div class="tiny muted">by <a href="/member/<%= entry.username %>/"><%= entry.display_name || entry.username %></a></div>
+              <% if (isOwner) { %><form method="post" action="/diary/<%= entry.id %>/delete"><button class="btn btn-xs btn-outline">Delete entry</button></form><% } %>
+            </div>
+          </div>
+        </article>
+      <% }); %>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

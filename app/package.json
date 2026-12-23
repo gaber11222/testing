@@ -10,7 +10,10 @@
     "import": "node ../scripts/import.js",
     "seed": "node ../scripts/seed-community.js",
     "cache-images": "node ../scripts/cache-images.js",
-    "test": "node ../scripts/smoke-test.js"
+    "test": "node ../scripts/smoke-test.js",
+    "worker:build": "node ../scripts/cloudflare/compile-ejs-templates.js",
+    "worker:dev": "npm run worker:build && cd .. && npx wrangler dev --config wrangler.dev.jsonc",
+    "worker:deploy": "npm run worker:build && cd .. && npx wrangler deploy --config wrangler.jsonc"
   },
   "engines": {
     "node": ">=20"

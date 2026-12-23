@@ -1,0 +1,37 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <div class="search-head">
+      <form action="/search" method="get">
+        <div class="search-big"><input type="text" name="q" value="<%= q %>" placeholder="Search songs, albums or artists…"></div>
+        <div class="search-filters">
+          <select name="type">
+            <option value="">Everything</option>
+            <option value="song" <%= type === 'song' ? 'selected' : '' %>>Songs</option>
+            <option value="album" <%= type === 'album' ? 'selected' : '' %>>Albums</option>
+            <option value="artist" <%= type === 'artist' ? 'selected' : '' %>>Artists</option>
+          </select>
+          <button class="btn btn-sm">Search</button>
+        </div>
+      </form>
+    </div>
+    <% if (q && !results.length) { %><div class="empty"><strong>No results found</strong>Try a different search.</div><% } %>
+    <% resultsByType.forEach(function (group) { %>
+      <% if (group.items.length) { %>
+        <div class="section-head"><h2><%= group.title %></h2></div>
+        <div class="grid cols-6">
+          <% group.items.forEach(function (item) { %>
+            <div class="card">
+              <a class="poster <%= item.kind === 'artist' ? 'round' : '' %>" href="<%= item.url %>"><img loading="lazy" src="<%= item.image || '/static/img/empty.svg' %>" alt="<%= item.title %>"></a>
+              <div class="card-meta">
+                <span class="card-title"><a href="<%= item.url %>"><%= item.title %></a></span>
+                <div class="card-sub"><%= item.sub || '' %></div>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+      <% } %>
+    <% }); %>
+  </div>
+</div>
+<%- include('partials/footer') %>

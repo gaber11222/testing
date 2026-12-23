@@ -1,0 +1,30 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <div class="section-head">
+      <div><h1><%= list.title %></h1><div class="muted">by <a href="/member/<%= list.username %>/"><%= list.display_name || list.username %></a></div></div>
+      <% if (isOwner) { %><a class="btn btn-sm" href="/<%= encodeURIComponent(list.username) %>/list/<%= encodeURIComponent(list.slug) %>/edit">Edit list</a><% } %>
+    </div>
+    <% if (list.description) { %><p class="muted"><%= list.description %></p><% } %>
+    <div class="flex wrap" style="gap:10px;margin:16px 0 24px">
+      <span class="tiny muted"><%= items.length %> items</span>
+      <button class="btn btn-sm btn-outline" data-like="list" data-id="<%= list.id %>">Like <%= likeCount %></button>
+    </div>
+    <% if (!items.length) { %><div class="empty"><strong>This list is empty</strong><% if (isOwner) { %>Open a song, album or artist page and add it to this list.<% } %></div><% } %>
+    <div class="grid cols-3">
+      <% items.forEach(function (entry) { %>
+        <article class="card panel">
+          <a class="poster <%= entry.item_type === 'artist' ? 'round' : '' %>" href="<%= entry.itemUrl || '/search' %>">
+            <% if (entry.image) { %><img loading="lazy" src="<%= entry.image %>" alt="<%= entry.itemTitle %>"><% } else { %><div class="poster-fallback"><span><%= entry.item_type %></span></div><% } %>
+          </a>
+          <div class="card-meta">
+            <span class="card-title"><a href="<%= entry.itemUrl || '/search' %>"><%= entry.itemTitle %></a></span>
+            <div class="card-sub"><%= entry.artistName || (entry.sourceLabel || 'Legacy item') %></div>
+            <% if (entry.note) { %><p class="small muted"><%= entry.note %></p><% } %>
+          </div>
+        </article>
+      <% }); %>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

@@ -1,0 +1,20 @@
+<%- include('partials/header') %>
+<div class="page">
+  <div class="container">
+    <div class="section-head"><h1><%= pageTitle %></h1></div>
+    <% if (!items.length) { %><div class="empty"><strong>Nothing in this list yet</strong>Add songs and albums using Want to listen on their detail pages.</div><% } %>
+    <div class="grid cols-5">
+      <% items.forEach(function (entry) { %>
+        <article class="card">
+          <a class="poster" href="<%= entry.itemUrl || '/search' %>">
+            <% if (entry.image) { %><img loading="lazy" src="<%= entry.image %>" alt="<%= entry.itemTitle %>"><% } %>
+          </a>
+          <div class="card-meta"><span class="card-title"><a href="<%= entry.itemUrl || '/search' %>"><%= entry.itemTitle %></a></span>
+            <div class="card-sub"><%= entry.artistName || entry.sourceLabel || entry.item_type %></div>
+          </div>
+        </article>
+      <% }); %>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

@@ -6,11 +6,17 @@
     <div class="grid cols-6" style="margin-bottom:34px">
       <% items.forEach(function (p) { %>
         <div class="card">
-          <a class="poster <%= p.item_type === 'artist' ? 'round' : '' %>" href="/<%= p.item_type %>/<%= p.slug %>/">
-            <img loading="lazy" src="<%= p.image || (p.item_type === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt="<%= p.title %>">
-            <span class="poster-badge"><%= p.item_type %></span>
-          </a>
-          <div class="card-meta"><span class="card-title"><a href="/<%= p.item_type %>/<%= p.slug %>/"><%= p.title %></a></span>
+          <% if (p.item_url || p.url) { %>
+            <a class="poster <%= p.item_type === 'artist' ? 'round' : '' %>" href="<%= p.item_url || p.url %>">
+              <img loading="lazy" src="<%= p.image || (p.item_type === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt="<%= p.title %>">
+              <span class="poster-badge"><%= p.item_type %></span>
+            </a>
+          <% } else { %>
+            <div class="poster <%= p.item_type === 'artist' ? 'round' : '' %>"><img loading="lazy" src="<%= p.image || (p.item_type === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt="<%= p.title %>"></div>
+          <% } %>
+          <div class="card-meta"><span class="card-title">
+            <% if (p.item_url || p.url) { %><a href="<%= p.item_url || p.url %>"><%= p.title %></a><% } else { %><%= p.title %><% } %>
+          </span>
             <div class="card-stars"><%- h.stars(p.avg_rating, {size:'sm'}) %> <span class="tiny muted"><%= p.rating_count %></span></div></div>
         </div>
       <% }); %>
@@ -22,7 +28,10 @@
         <div class="tracklist">
           <% trendingSongs.forEach(function (s, i) { %>
             <div class="track-row"><span class="track-no"><%= i + 1 %></span>
-              <span class="track-name"><a href="/song/<%= s.slug %>/"><%= s.title %></a> <span class="feat">· <%= s.artist_name %></span></span>
+              <span class="track-name">
+                <% if (s.item_url || s.itemUrl) { %><a href="<%= s.item_url || s.itemUrl %>"><%= s.title %></a><% } else { %><%= s.title %><% } %>
+                <span class="feat">· <%= s.artist_name %></span>
+              </span>
               <span class="tiny muted"><%= s.listens %> logs</span></div>
           <% }); %>
         </div>

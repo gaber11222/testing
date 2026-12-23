@@ -81,7 +81,7 @@ function musicBrainzJson(url) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     try {
       return await fetchJson(url, {
-        headers: { 'User-Agent': 'FIELDER/1.0 (https://fielder.pages.dev)' },
+        headers: { 'User-Agent': 'FIELDER/1.0 (https://github.com/gaber11222/testing)' },
         ttl: 10 * 60 * 1000,
       });
     } finally {
@@ -273,6 +273,22 @@ async function lookupExternal(source, kind, externalId) {
     }
     if (kind === 'artist' && primary) {
       primary.albums = (json.results || []).filter((row) => row.wrapperType === 'collection');
+    }
+    return primary;
+  }
+
+  if (source === 'upc' && kind === 'album') {
+    if (!/^\d{12,14}$/.test(id)) throw new Error('Invalid UPC');
+    const url = new URL('https://itunes.apple.com/lookup');
+    url.searchParams.set('upc', id);
+    url.searchParams.set('entity', 'song');
+    url.searchParams.set('country', process.env.ITUNES_COUNTRY || 'eg');
+    const json = await fetchJson(url, { ttl: 15 * 60 * 1000 });
+    const primary = (json.results || []).find((row) => row.wrapperType === 'collection') || null;
+    if (primary) {
+      // Track metadata is held only in memory for the requested detail view.
+      // It is never written to D1 or returned as audio/preview content.
+      primary.tracks = (json.results || []).filter((row) => row.wrapperType === 'track' && row.kind === 'song');
     }
     return primary;
   }

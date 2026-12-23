@@ -12,7 +12,10 @@
             <div class="activity-text">
               <a href="/member/<%= a.username %>/"><%= a.display_name || a.username %></a>
               <span class="verb"><%= a.verb %></span>
-              <% if (a.item_type) { %><a href="/<%= a.item_type %>/<%= a.item_slug %>/"><%= a.item_title %></a><% } %>
+              <% if (a.item_type) { %>
+                <% if (a.item_url) { %><a href="<%= a.item_url %>"><%= a.item_title || a.itemTitle %></a>
+                <% } else if (a.item_id) { %><span><%= a.item_title || a.itemTitle || 'Legacy music item' %></span><% } %>
+              <% } %>
               <% if (a.ref_id && a.verb.indexOf('review') >= 0) { %><a class="small" href="/<%= a.username %>/review/<%= a.ref_id %>/">their review</a><% } %>
               <span class="activity-time"><%= h.timeAgo(a.created_at) %></span>
             </div>

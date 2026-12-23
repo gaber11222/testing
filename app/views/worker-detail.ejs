@@ -1,0 +1,145 @@
+<%- include('partials/header') %>
+<div class="backdrop">
+  <div class="container backdrop-inner">
+    <div class="item-hero">
+      <div class="item-poster <%= kind === 'artist' ? 'round' : '' %>">
+        <div class="poster <%= kind === 'artist' ? 'round' : '' %>">
+          <img src="<%= item.image || (kind === 'artist' ? '/static/img/empty-artist.svg' : '/static/img/empty.svg') %>" alt="<%= item.title %>">
+        </div>
+      </div>
+      <div class="item-main">
+        <h1 class="item-title"><%= item.title %></h1>
+        <% if (item.artistName && kind !== 'artist') { %>
+          <div class="item-subtitle"><%= kind === 'song' ? 'Song' : 'Album' %> by <%= item.artistName %></div>
+        <% } %>
+        <div class="item-credits">
+          <% if (kind === 'album') { %>Album<% } else if (kind === 'song') { %>Song<% } else { %>Artist<% } %>
+          <% if (item.year) { %> · <%= item.year %><% } %>
+          <% if (item.trackCount) { %> · <%= item.trackCount %> tracks<% } %>
+          <% if (item.duration) { %> · <%= h.durationLong(item.duration) %><% } %>
+        </div>
+        <div class="item-stats">
+          <div class="item-stat"><div class="k">Average rating</div><div class="v"><span data-rating-for="<%= kind %>-<%= item.refKey %>"><%= summary.count ? summary.average.toFixed(2) : '—' %></span> <%- h.stars(summary.average, {size:'sm'}) %></div></div>
+          <div class="item-stat"><div class="k">Ratings</div><div class="v" data-count-for="<%= kind %>-<%= item.refKey %>"><%= summary.count %></div></div>
+          <div class="item-stat"><div class="k">Reviews</div><div class="v"><%= reviewCount %></div></div>
+          <% if (kind === 'album' && tracks.length) { %><div class="item-stat"><div class="k">Tracks</div><div class="v"><%= tracks.length %></div></div><% } %>
+        </div>
+        <div class="item-actions">
+          <% if (user) { %>
+            <%- h.ratingWidget(kind, item.refKey, myRating, {cls:'lg'}) %>
+            <button class="btn btn-sm <%= inWant ? 'is-on' : '' %>" data-watch data-type="<%= kind %>" data-id="<%= item.refKey %>"><span data-label><%= inWant ? 'In your want-to-listen' : 'Want to listen' %></span></button>
+            <button class="btn btn-sm <%= isFavorite ? 'is-on' : '' %>" data-favorite data-type="<%= kind %>" data-id="<%= item.refKey %>"><span data-favorite-label><%= isFavorite ? 'Your favorite' : 'Add to favorites' %></span></button>
+            <a class="btn btn-sm" href="#review-form">Review</a>
+            <% if (kind !== 'artist') { %><a class="btn btn-sm" href="#diary-form">Log</a><% } %>
+            <% if (lists.length) { %><button class="btn btn-sm" data-open-modal="worker-list-modal">Add to list</button><% } %>
+          <a class="btn btn-sm btn-outline" href="/lists/new">Create list</a>
+          <% } else { %>
+            <a class="btn btn-green" href="/signin?next=<%= encodeURIComponent('/catalog/' + kind + '/' + source + '/' + item.externalId) %>">Sign in to rate</a>
+          <% } %>
+          <% if (item.sourceUrl) { %><a class="btn btn-sm btn-outline" href="<%= item.sourceUrl %>" target="_blank" rel="noopener">Source</a><% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+  <div class="container">
+    <div class="cols">
+      <div>
+        <% if (kind === 'album' && tracks.length) { %>
+          <div class="section-head"><h2>Track listing</h2><span class="small muted"><%= tracks.length %> tracks</span></div>
+          <div class="tracklist">
+            <% tracks.forEach(function (track, index) { %>
+              <div class="track-row">
+                <span class="track-no"><%= track.track_no || index + 1 %></span>
+                <span class="track-name"><% if (track.url) { %><a href="<%= track.url %>"><%= track.title %></a><% } else { %><%= track.title %><% } %></span>
+                <span class="track-dur"><%= track.duration ? h.durationText(track.duration) : '' %></span>
+              </div>
+            <% }); %>
+          </div>
+        <% } %>
+
+        <% if (user) { %>
+          <div id="review-form" class="section-head" style="margin-top:30px"><h2><%= myReview ? 'Update your review' : 'Write a review' %></h2></div>
+          <form method="post" action="/catalog/<%= kind %>/<%= source %>/<%= item.externalId %>/review" class="panel" style="margin-bottom:26px">
+            <div class="flex wrap" style="margin-bottom:10px">
+              <%- h.ratingWidget(kind, item.refKey, myRating) %>
+              <label class="checkbox"><input type="checkbox" name="is_private" value="1" <%= myReview && myReview.is_private ? 'checked' : '' %>> Private</label>
+            </div>
+            <textarea name="body" rows="4" maxlength="4000" placeholder="Share your thoughts…" required><%= myReview ? myReview.body : '' %></textarea>
+            <div class="flex" style="justify-content:flex-end;margin-top:10px"><button class="btn btn-green btn-sm" type="submit"><%= myReview ? 'Update review' : 'Publish review' %></button></div>
+          </form>
+          <% if (kind !== 'artist') { %>
+            <div class="section-head"><h2>Log in your diary</h2></div>
+            <form id="diary-form" class="panel" data-diary-form>
+              <input type="hidden" name="item_type" value="<%= kind %>">
+              <input type="hidden" name="item_ref" value="<%= item.refKey %>">
+              <div class="field"><label for="listened-on">Date</label><input id="listened-on" type="date" name="listened_on" value="<%= today %>" required></div>
+              <div class="field"><label for="diary-note">Note (optional)</label><textarea id="diary-note" name="note" rows="2"></textarea></div>
+              <label class="checkbox"><input type="checkbox" name="relisten" value="1"> Re-listen</label>
+              <div style="text-align:right;margin-top:12px"><button class="btn btn-green btn-sm" type="submit">Log entry</button></div>
+            </form>
+          <% } %>
+        <% } %>
+
+        <div class="section-head" style="margin-top:30px"><h2>Reviews</h2><span class="small muted"><%= reviewCount %> total</span></div>
+        <% if (!reviews.length) { %><div class="empty"><strong>No reviews yet</strong>Be the first to review this <%= kind %>.</div><% } %>
+        <% reviews.forEach(function (review) { %>
+          <article class="review-card panel" style="margin-bottom:14px">
+            <div class="review-head">
+              <a href="/member/<%= review.username %>/"><%= review.display_name || review.username %></a>
+              <span class="tiny muted"><%= h.timeAgo(review.created_at) %></span>
+              <% if (review.rating) { %><span><%- h.stars(review.rating,{size:'sm'}) %></span><% } %>
+            </div>
+            <div class="review-body"><%= review.body %></div>
+            <div class="review-actions">
+              <button class="btn btn-sm btn-outline" data-like="review" data-id="<%= review.id %>">Like <%= review.like_count || '' %></button>
+              <a class="btn btn-sm btn-outline" href="/<%= encodeURIComponent(review.username) %>/review/<%= review.id %>">Permalink</a>
+            </div>
+            <div class="comment-list" data-comments="<%= review.id %>">
+              <% (review.comments || []).forEach(function (comment) { %>
+                <div class="comment">
+                  <img class="avatar sm" src="<%= comment.avatar || '/static/img/avatar-default.svg' %>" alt="">
+                  <div><div class="comment-meta"><a href="/member/<%= encodeURIComponent(comment.username) %>/"><%= comment.display_name || comment.username %></a></div><div class="comment-body"><%= comment.body %></div></div>
+                </div>
+              <% }); %>
+            </div>
+            <% if (user) { %>
+              <form class="comment-form" data-comment-form="<%= review.id %>">
+                <input type="hidden" name="review_id" value="<%= review.id %>">
+                <input type="text" name="body" maxlength="4000" placeholder="Write a comment…" required>
+                <button class="btn btn-xs btn-outline" type="submit">Comment</button>
+              </form>
+            <% } %>
+          </article>
+        <% }); %>
+      </div>
+      <aside>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Details</div>
+          <div class="detail-list" style="grid-template-columns:1fr">
+            <div><div class="k">Type</div><div class="v"><%= kind.charAt(0).toUpperCase() + kind.slice(1) %></div></div>
+            <% if (item.artistName) { %><div><div class="k">Artist</div><div class="v"><%= item.artistName %></div></div><% } %>
+            <% if (item.year) { %><div><div class="k">Released</div><div class="v"><%= item.year %></div></div><% } %>
+            <% if (item.trackCount) { %><div><div class="k">Tracks</div><div class="v"><%= item.trackCount %></div></div><% } %>
+            <div><div class="k">Metadata source</div><div class="v"><%= sourceLabel %></div></div>
+          </div>
+        </div>
+        <% if (user && lists.length) { %>
+          <div id="worker-list-modal" class="modal-backdrop" style="display:none">
+            <div class="modal panel">
+              <button class="modal-close" data-close-modal aria-label="Close">×</button>
+              <h3>Add to list</h3>
+              <select id="list-select">
+                <% lists.forEach(function (list) { %><option value="<%= list.id %>"><%= list.title %></option><% }); %>
+              </select>
+              <div style="text-align:right;margin-top:14px"><button class="btn btn-green" data-add-to-list data-type="<%= kind %>" data-id="<%= item.refKey %>">Add</button></div>
+            </div>
+          </div>
+        <% } %>
+      </aside>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>
