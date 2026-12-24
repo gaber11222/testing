@@ -1,0 +1,27 @@
+# Dependencies and generated files
+node_modules/
+**/node_modules/
+*.log
+.DS_Store
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.pfx
+.cloudflare-private/
+.wrangler/
+
+# Databases and private exports
+*.db
+*.sqlite
+*.sqlite3
+*.db-*
+*.community-private.sql
+*.backup
+*.dump
