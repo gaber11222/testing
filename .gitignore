@@ -13,3 +13,18 @@ node_modules/
 data/seed-log.txt
 data/import-log.txt
 data/import-report.txt
+# Private data and local credentials must never enter Git
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.pfx
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+data/*.db-*
+*.community-private.sql
